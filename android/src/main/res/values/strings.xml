@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ETS2 Panel</string>
+    <string name="searching">Looking for your PC…</string>
+    <string name="found">Tap your PC to connect.</string>
+    <string name="not_found">No PC found. Check that ets2-panel is running and the phone is on the same Wi-Fi.</string>
+    <string name="connecting">Connecting to %1$s…</string>
+    <string name="failed">Could not connect to %1$s. Check that ets2-panel is running and the phone is on the same Wi-Fi.</string>
+    <string name="search_again">Search again</string>
+    <string name="address_hint">Or type the address, such as 192.168.1.5</string>
+    <string name="connect">Connect</string>
+</resources>

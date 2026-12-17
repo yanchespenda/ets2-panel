@@ -24,6 +24,10 @@ use tokio::sync::watch;
 pub const TELEMETRY_ADDR: &str = "127.0.0.1:25801";
 /// How long a "tap" button stays down: long enough to span a few game frames.
 const TAP: Duration = Duration::from_millis(80);
+/// UDP port where the Android app asks who runs a panel. Always this one, as
+/// the app cannot know about a different `listen` port before it gets an answer.
+const DISCOVERY_PORT: u16 = 25800;
+const DISCOVERY_QUESTION: &[u8] = b"ets2-panel?";
 /// Both sides expect to hear from each other this often; a phone that drops off
 /// the Wi-Fi does not close its connection.
 const PING_INTERVAL: Duration = Duration::from_secs(1);
@@ -80,6 +84,10 @@ pub async fn serve(config: Config, config_path: PathBuf) -> Result<(), String> {
 
     let port = config.listen.port();
     if config.listen.ip().is_unspecified() {
+        match UdpSocket::bind((config.listen.ip(), DISCOVERY_PORT)).await {
+            Ok(socket) => drop(tokio::spawn(answer_discovery(socket, port))),
+            Err(error) => eprintln!("the Android app will not find this PC by itself: {error}"),
+        }
         println!("Panel on this PC:  http://localhost:{port}");
         println!("Change buttons:    http://localhost:{port}/edit");
         match lan_ip() {
@@ -132,6 +140,21 @@ fn lan_ip() -> Option<IpAddr> {
     let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     socket.connect("8.8.8.8:80").ok()?;
     Some(socket.local_addr().ok()?.ip())
+}
+
+/// Answers `ets2-panel <port> <name of this PC>`.
+async fn answer_discovery(socket: UdpSocket, port: u16) {
+    let name = std::env::var("COMPUTERNAME").unwrap_or_default();
+    let answer = format!("ets2-panel {port} {name}");
+    let mut buffer = [0u8; 64];
+    loop {
+        // Errors are about earlier answers that did not arrive; nothing to do.
+        if let Ok((length, from)) = socket.recv_from(&mut buffer).await {
+            if &buffer[..length] == DISCOVERY_QUESTION {
+                let _ = socket.send_to(answer.as_bytes(), from).await;
+            }
+        }
+    }
 }
 
 async fn repeat_axes(presses: Arc<Presses>) {

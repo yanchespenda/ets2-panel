@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application' version '9.5.3'
+}
+
+// The version is the one in the workspace Cargo.toml.
+def version = (file('../Cargo.toml').text =~ /(?m)^version = "(.+)"$/)[0][1]
+
+android {
+    namespace = 'io.github.yanchespenda.ets2panel'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'io.github.yanchespenda.ets2panel'
+        minSdk = 26
+        targetSdk = 36
+        versionName = version
+        // Has to grow with every build, or Android refuses the update.
+        versionCode = (System.getenv('VERSION_CODE') ?: '1').toInteger()
+    }
+
+    // Android only updates an app signed with the same key. Without KEYSTORE_FILE
+    // the key is this machine's own debug key: fine to install, but a build from
+    // elsewhere has to be uninstalled first.
+    def keystore = System.getenv('KEYSTORE_FILE')
+    if (keystore) {
+        signingConfigs {
+            release {
+                storeFile = file(keystore)
+                storePassword = System.getenv('KEYSTORE_PASSWORD')
+                keyAlias = 'ets2-panel'
+                keyPassword = System.getenv('KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes.release.signingConfig = keystore ? signingConfigs.release : signingConfigs.debug
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}

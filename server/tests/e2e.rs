@@ -292,3 +292,21 @@ async fn sliders_move_the_game_and_never_stay_pressed() {
         wait_for(&game, &at("0.00"));
     }
 }
+
+/// How the Android app finds the PC.
+#[tokio::test]
+async fn answers_the_app_looking_for_a_pc() {
+    let _ports = PORTS.lock().await;
+    let temp = tempfile::tempdir().unwrap();
+    let exe = temp.path().join("ets2-panel.exe");
+    std::fs::copy(env!("CARGO_BIN_EXE_ets2-panel"), &exe).unwrap();
+    let (_server, server) = start(Command::new(&exe).env("COMPUTERNAME", "MY-PC"));
+    wait_for(&server, "http://localhost:25800");
+    let socket = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
+    for question in ["something else", "ets2-panel?"] {
+        socket.send_to(question.as_bytes(), "127.0.0.1:25800").await.unwrap();
+    }
+    let mut answer = [0; 64];
+    let length = timeout(Duration::from_secs(5), socket.recv(&mut answer)).await.unwrap().unwrap();
+    assert_eq!(&answer[..length], b"ets2-panel 25800 MY-PC");
+}
