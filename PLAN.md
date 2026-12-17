@@ -145,17 +145,22 @@ memasang driver dan sebelum mengganti device yang sudah ada, karena
 
 ## Fase 4: kemudahan pakai
 
-- [ ] `ets2-panel setup`: wizard. Pilih backend -> keyboard: tidak ada yang
+- [x] `ets2-panel setup`: wizard. Pilih backend -> keyboard: tidak ada yang
       dipasang; vJoy: deteksi/pasang vJoy; SCS: pasang plugin -> jalankan `doctor`
-- [ ] `ets2-panel uninstall`: hapus plugin dari folder game, tunjukkan cara
+- [x] `ets2-panel uninstall`: hapus plugin dari folder game, tunjukkan cara
       melepas vJoy kalau dipasang lewat wizard
-- [ ] QR code alamat panel di terminal
-- [ ] README: instalasi, bind tombol, troubleshooting firewall
+- [x] QR code alamat panel di terminal
+- [x] README: instalasi, bind tombol, troubleshooting firewall
 - [x] Build otomatis: `.github/workflows/build.yml` (push ke `main` -> release `unstable`, tag `v*` -> release stabil)
-- [ ] Samakan `version` di `Cargo.toml` dengan tag sebelum rilis stabil
+- [x] Samakan `version` di `Cargo.toml` dengan tag sebelum rilis stabil (satu tempat
+      di `Cargo.toml` utama; CI menolak tag yang tidak cocok)
 
 **Selesai kalau:** zip dari release `unstable` berisi `.exe`, DLL, `panel.toml`,
 dan README; wizard lolos uji di Linux terhadap folder game tiruan.
+
+**Status:** wizard dan uninstall lolos di Linux terhadap folder game tiruan
+(`server/tests/setup.rs`), QR code terbaca saat didekode. Wizard dengan vJoy belum
+pernah dijalankan di Windows.
 
 ## Fase 5: uji di Windows dengan game asli
 
@@ -207,7 +212,9 @@ Lain-lain:
 - [ ] Urutan `accmode` (asumsi: mati, dekat, sedang, jauh) dan suspensi bergerak
       per tekan atau selama ditahan (panel menghitung per tekan)
 - [ ] Menutup jendela console melepas tombol yang masih ditahan
-- [ ] Butir tambahan yang dicatat selama Fase 3-4
+- [ ] QR code terbaca dari jendela console Windows (Command Prompt dan Terminal)
+- [ ] Pesan error tetap terlihat saat `ets2-panel.exe` dibuka dengan klik dua kali
+- [ ] Langkah firewall di `README.md` benar
 
 **Selesai kalau:** satu sesi main penuh dengan panel, dengan backend SCS. Lalu
 buat tag `v0.1.0`.
