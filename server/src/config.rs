@@ -14,7 +14,7 @@ use toml_edit::{value, ArrayOfTables, DocumentMut, Item, Table};
 pub const DEFAULT: &str = include_str!("../../panel.toml");
 
 /// Buttons on the plugin's virtual device.
-pub const BUTTON_COUNT: usize = 64;
+pub const BUTTON_COUNT: usize = 128;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -69,7 +69,7 @@ pub struct Button {
     pub label: String,
     /// Game function for the "direct" backend, one of `FUNCTIONS`.
     pub game: Option<String>,
-    /// Number shown in the game's controls menu, 1-64.
+    /// Number shown in the game's controls menu, 1-128.
     pub button: Option<usize>,
     /// Axis number on the device, 1-8, instead of `button` for sliders.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -412,14 +412,14 @@ mod tests {
         let path = temp.path().join("panel.toml");
         fs::write(&path, DEFAULT).unwrap();
         let mut pages = parse(DEFAULT).unwrap().pages;
-        pages[3].buttons[0].button = Some(99);
-        assert!(save_pages(&path, &pages).err().unwrap().contains("99"));
+        pages[3].buttons[0].button = Some(999);
+        assert!(save_pages(&path, &pages).err().unwrap().contains("999"));
         assert!(save_pages(&path, &[]).is_err());
         assert_eq!(fs::read_to_string(&path).unwrap(), DEFAULT);
 
-        pages[3].buttons[0].button = Some(64);
+        pages[3].buttons[0].button = Some(128);
         save_pages(&path, &pages).unwrap();
-        assert_eq!(load(&path).unwrap().pages[3].buttons[0].button, Some(64));
+        assert_eq!(load(&path).unwrap().pages[3].buttons[0].button, Some(128));
         assert_eq!(fs::read_to_string(temp.path().join("panel.toml.bak")).unwrap(), DEFAULT);
     }
 
@@ -427,9 +427,9 @@ mod tests {
     fn reports_every_problem() {
         let error = error(&grid(
             "[[page.button]]\nid = \"a\"\nlabel = \"A\"\nbutton = 0\nstate = \"lights\"\n\
-             [[page.button]]\nid = \"a\"\nlabel = \"B\"\nbutton = 65\nkey = \"f99\"\ngame = \"retarder\"\nvalue = \"beacon\"",
+             [[page.button]]\nid = \"a\"\nlabel = \"B\"\nbutton = 129\nkey = \"f99\"\ngame = \"retarder\"\nvalue = \"beacon\"",
         ));
-        for part in ["button = 0 must be 1 to 64", "button = 65", "unknown key \"f99\"", "unknown game \"retarder\"", "more than once", "state \"lights\"", "value \"beacon\""] {
+        for part in ["button = 0 must be 1 to 128", "button = 129", "unknown key \"f99\"", "unknown game \"retarder\"", "more than once", "state \"lights\"", "value \"beacon\""] {
             assert!(error.contains(part), "{part:?} missing in:\n{error}");
         }
     }

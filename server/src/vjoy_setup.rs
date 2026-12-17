@@ -253,7 +253,7 @@ mod tests {
     #[test]
     fn installs_and_configures_after_two_yeses() {
         let mut pc = Fake::new(false, State::Ready { buttons: 8, axes: 8 }, &[true, true]);
-        assert!(setup(&mut pc, 1).unwrap().contains("64 buttons"));
+        assert!(setup(&mut pc, 1).unwrap().contains("128 buttons"));
         assert_eq!(did(&pc), ["install", "configure 1"]);
         assert!(pc.log[0].contains(INSTALLER));
     }

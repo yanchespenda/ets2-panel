@@ -29,7 +29,7 @@ vjoy_device = 1
 #   id      unique name
 #   label   text on the button
 #   game    game function, named as in controls.sii
-#   button  button number in the game, 1-64 (5 = "Button 05" in the controls menu)
+#   button  button number in the game, 1-128 (5 = "Button 05" in the controls menu)
 #   key     keyboard key: "k", "F13", "numpad1", "space", or a combination such as
 #           "ctrl+k". Filled in below with the ETS2 defaults; functions without a
 #           default key need one from you, bound in the game.
@@ -244,15 +244,21 @@ key = "]"
 state = "blinker_r"
 
 [[page.button]]
-id = "wipers"
-label = "Wipers"
-game = "wipers"
-button = 27
-key = "p"
-state = "wipers"
+id = "light_horn"
+label = "Flash high beam"
+game = "lighthorn"
+button = 37
+key = "j"
+mode = "hold"
+
+[[page.button]]
+id = "cabin_light"
+label = "Interior lights"
+game = "cabinlight"
+button = 38
 
 [[page]]
-title = "Other"
+title = "Vehicle"
 layout = "grid"
 
 [[page.button]]
@@ -279,10 +285,199 @@ key = "v"
 state = "diff_lock"
 
 [[page.button]]
+id = "hand_brake"
+label = "Hand brake (hold)"
+game = "handbrake"
+button = 39
+mode = "hold"
+
+[[page.button]]
+id = "wipers_off"
+label = "Wipers off"
+game = "wipers0"
+button = 40
+
+[[page.button]]
+id = "wipers_back"
+label = "Wipers −"
+game = "wipersback"
+button = 41
+
+[[page.button]]
+id = "wipers"
+label = "Wipers +"
+game = "wipers"
+button = 27
+key = "p"
+state = "wipers"
+
+[[page.button]]
+id = "horn"
+label = "Horn"
+game = "horn"
+button = 42
+key = "h"
+mode = "hold"
+
+[[page.button]]
+id = "air_horn"
+label = "Air horn"
+game = "airhorn"
+button = 43
+key = "n"
+mode = "hold"
+
+[[page]]
+title = "Assistants"
+layout = "grid"
+
+[[page.button]]
 id = "lane_assist"
-label = "Lane assist"
+label = "Lane keeping"
 game = "laneassist"
 button = 31
+
+[[page.button]]
+id = "lane_mode"
+label = "Lane assistant mode"
+game = "laneassmode"
+button = 44
+
+[[page.button]]
+id = "emergency_brake"
+label = "Emergency brake"
+game = "embrake"
+button = 45
+mode = "hold"
+
+[[page.button]]
+id = "engine_brake_auto"
+label = "Automatic engine brake"
+game = "engbrakeauto"
+button = 46
+
+[[page.button]]
+id = "retarder_auto"
+label = "Automatic retarder"
+game = "retarderauto"
+button = 47
+
+[[page.button]]
+id = "engine_brake_hold"
+label = "Engine brake (hold)"
+game = "motorbrake"
+button = 48
+key = "b"
+mode = "hold"
+
+[[page]]
+title = "Gearbox"
+layout = "grid"
+
+[[page.button]]
+id = "gear_drive"
+label = "Drive"
+game = "geardrive"
+button = 49
+
+[[page.button]]
+id = "gear_neutral"
+label = "Neutral"
+game = "gear0"
+button = 50
+
+[[page.button]]
+id = "gear_reverse"
+label = "Reverse"
+game = "gearreverse"
+button = 51
+
+[[page.button]]
+id = "gearbox_mode"
+label = "Automatic / sequential"
+game = "transemi"
+button = 52
+
+[[page.button]]
+id = "gear_up"
+label = "Gear up"
+game = "gearup"
+button = 53
+key = "shift"
+
+[[page.button]]
+id = "gear_down"
+label = "Gear down"
+game = "geardown"
+button = 54
+key = "ctrl"
+
+[[page.button]]
+id = "power_mode"
+label = "Adaptive mode"
+game = "tranpwrmode"
+button = 55
+
+[[page.button]]
+id = "gear_up_hint"
+label = "Gear up hint"
+game = "gearuphint"
+button = 56
+
+[[page.button]]
+id = "gear_down_hint"
+label = "Gear down hint"
+game = "geardownhint"
+button = 57
+
+[[page]]
+title = "Trailer"
+layout = "grid"
+
+[[page.button]]
+id = "attach"
+label = "Attach / detach"
+game = "attach"
+button = 58
+key = "t"
+
+[[page.button]]
+id = "trailer_up"
+label = "Trailer up"
+game = "trlrsuspup"
+button = 59
+mode = "hold"
+
+[[page.button]]
+id = "trailer_down"
+label = "Trailer down"
+game = "trlrsuspdwn"
+button = 60
+mode = "hold"
+
+[[page.button]]
+id = "slide_manual"
+label = "Manual axle adjustment"
+game = "slideaxleman"
+button = 61
+
+[[page.button]]
+id = "slide_forward"
+label = "Slide axle forward"
+game = "slideaxlefwd"
+button = 62
+mode = "hold"
+
+[[page.button]]
+id = "slide_back"
+label = "Slide axle back"
+game = "slideaxlebwd"
+button = 63
+mode = "hold"
+
+[[page]]
+title = "Interior"
+layout = "grid"
 
 [[page.button]]
 id = "window_l_open"
@@ -313,8 +508,173 @@ button = 35
 mode = "hold"
 
 [[page.button]]
+id = "blind_l_up"
+label = "Raise left blind"
+game = "winlshadeup"
+button = 64
+mode = "hold"
+
+[[page.button]]
+id = "blind_l_down"
+label = "Lower left blind"
+game = "winlshadedwn"
+button = 65
+mode = "hold"
+
+[[page.button]]
+id = "blind_r_up"
+label = "Raise right blind"
+game = "winrshadeup"
+button = 66
+mode = "hold"
+
+[[page.button]]
+id = "blind_r_down"
+label = "Lower right blind"
+game = "winrshadedwn"
+button = 67
+mode = "hold"
+
+[[page.button]]
+id = "doors"
+label = "Entrance doors"
+game = "entrdoors"
+button = 68
+
+[[page.button]]
+id = "dashboard"
+label = "Dashboard display"
+game = "display"
+button = 69
+key = "i"
+
+[[page.button]]
+id = "infotainment"
+label = "Infotainment"
+game = "infotainment"
+button = 70
+
+[[page.button]]
+id = "parking_camera"
+label = "Parking camera"
+game = "parking_cams"
+button = 71
+
+[[page.button]]
+id = "dash_map_zoom"
+label = "Navigation zoom"
+game = "dashmapzoom"
+button = 72
+
+[[page.button]]
+id = "trip_reset"
+label = "Trip reset"
+game = "tripreset"
+button = 73
+
+[[page]]
+title = "HUD"
+layout = "grid"
+
+[[page.button]]
+id = "quick_info"
+label = "Quick info"
+game = "advmouse"
+button = 74
+key = "f1"
+
+[[page.button]]
 id = "mirrors"
 label = "On-screen mirrors"
 game = "showmirrors"
 button = 36
 key = "f2"
+
+[[page.button]]
+id = "widgets"
+label = "Show / hide widgets"
+game = "showhud"
+button = 75
+key = "f3"
+
+[[page.button]]
+id = "adjustment"
+label = "Vehicle adjustment"
+game = "adjuster"
+button = 76
+key = "f4"
+
+[[page.button]]
+id = "services"
+label = "Services"
+game = "services"
+button = 77
+key = "f7"
+
+[[page.button]]
+id = "widget_options"
+label = "Widget options"
+game = "advoptions"
+button = 78
+key = "f6"
+
+[[page.button]]
+id = "nav_zoom_in"
+label = "Navigation zoom in"
+game = "advzoomin"
+button = 79
+
+[[page.button]]
+id = "nav_zoom_out"
+label = "Navigation zoom out"
+game = "advzoomout"
+button = 80
+key = "f5"
+
+[[page.button]]
+id = "nav_mode"
+label = "Destination mode"
+game = "advetamode"
+button = 81
+
+[[page.button]]
+id = "assist_1"
+label = "Assistant action 1"
+game = "assistact1"
+button = 82
+key = "1"
+
+[[page.button]]
+id = "assist_2"
+label = "Assistant action 2"
+game = "assistact2"
+button = 83
+key = "2"
+
+[[page.button]]
+id = "assist_3"
+label = "Assistant action 3"
+game = "assistact3"
+button = 84
+key = "3"
+
+[[page.button]]
+id = "assist_4"
+label = "Assistant action 4"
+game = "assistact4"
+button = 85
+key = "4"
+
+[[page.button]]
+id = "assist_5"
+label = "Assistant action 5"
+game = "assistact5"
+button = 86
+key = "5"
+
+[[page.button]]
+id = "assist_6"
+label = "Assistant action 6"
+game = "assistact6"
+button = 87
+key = "6"

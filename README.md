@@ -10,8 +10,9 @@ install anything on the phone; there is an optional [Android app](#android-app).
 - **Sliders:** gradual throttle, brake, clutch or trailer brake, if you add them
 - **Customisable:** arrange your own tabs and buttons with an editor in the browser
 
-> **Status:** in development. Tested with a stand-in for the game, not yet in the
-> real one. See phase 5 in [PLAN.md](PLAN.md) (in Indonesian).
+> **Status:** in development. `direct` works in the real ETS2 with the first set of
+> buttons; the ones added later have only been tested with a stand-in for the game.
+> See phase 5 in [PLAN.md](PLAN.md) (in Indonesian).
 
 ## Installation
 
@@ -33,6 +34,16 @@ Wi-Fi network as the PC.
    phone.
 4. Start the game. With `direct`, the buttons work right away. The other options
    need [binding](#binding-the-buttons) first.
+
+To check the connection, setup waits for the game up to three times ten seconds. Switch
+to the game and get in a truck during that time.
+
+### Updating
+
+Close the game and the panel, extract the new zip to a new folder and run `setup`
+again, so that the game gets the new plugin too. To keep your own tabs and buttons,
+copy your `panel.toml` from the old folder first; without it you get the new default
+ones.
 
 ## Android app
 
@@ -99,16 +110,67 @@ differently.
 | 24 | Lights | Hazard lights | `flasher4way` | `f` |
 | 25 | Lights | Left indicator | `lblinker` | `[` |
 | 26 | Lights | Right indicator | `rblinker` | `]` |
-| 27 | Lights | Wipers | `wipers` | `p` |
-| 28 | Other | Engine | `engine` | `e` |
-| 29 | Other | Electricity | `engineelect` |  |
-| 30 | Other | Diff lock | `diflock` | `v` |
-| 31 | Other | Lane assist | `laneassist` |  |
-| 32 | Other | Open left window | `lwinopen` |  |
-| 33 | Other | Close left window | `lwinclose` |  |
-| 34 | Other | Open right window | `rwinopen` |  |
-| 35 | Other | Close right window | `rwinclose` |  |
-| 36 | Other | On-screen mirrors | `showmirrors` | `f2` |
+| 27 | Vehicle | Wipers + | `wipers` | `p` |
+| 28 | Vehicle | Engine | `engine` | `e` |
+| 29 | Vehicle | Electricity | `engineelect` |  |
+| 30 | Vehicle | Diff lock | `diflock` | `v` |
+| 31 | Assistants | Lane keeping | `laneassist` |  |
+| 32 | Interior | Open left window | `lwinopen` |  |
+| 33 | Interior | Close left window | `lwinclose` |  |
+| 34 | Interior | Open right window | `rwinopen` |  |
+| 35 | Interior | Close right window | `rwinclose` |  |
+| 36 | HUD | On-screen mirrors | `showmirrors` | `f2` |
+| 37 | Lights | Flash high beam | `lighthorn` | `j` |
+| 38 | Lights | Interior lights | `cabinlight` |  |
+| 39 | Vehicle | Hand brake (hold) | `handbrake` |  |
+| 40 | Vehicle | Wipers off | `wipers0` |  |
+| 41 | Vehicle | Wipers − | `wipersback` |  |
+| 42 | Vehicle | Horn | `horn` | `h` |
+| 43 | Vehicle | Air horn | `airhorn` | `n` |
+| 44 | Assistants | Lane assistant mode | `laneassmode` |  |
+| 45 | Assistants | Emergency brake | `embrake` |  |
+| 46 | Assistants | Automatic engine brake | `engbrakeauto` |  |
+| 47 | Assistants | Automatic retarder | `retarderauto` |  |
+| 48 | Assistants | Engine brake (hold) | `motorbrake` | `b` |
+| 49 | Gearbox | Drive | `geardrive` |  |
+| 50 | Gearbox | Neutral | `gear0` |  |
+| 51 | Gearbox | Reverse | `gearreverse` |  |
+| 52 | Gearbox | Automatic / sequential | `transemi` |  |
+| 53 | Gearbox | Gear up | `gearup` | `shift` |
+| 54 | Gearbox | Gear down | `geardown` | `ctrl` |
+| 55 | Gearbox | Adaptive mode | `tranpwrmode` |  |
+| 56 | Gearbox | Gear up hint | `gearuphint` |  |
+| 57 | Gearbox | Gear down hint | `geardownhint` |  |
+| 58 | Trailer | Attach / detach | `attach` | `t` |
+| 59 | Trailer | Trailer up | `trlrsuspup` |  |
+| 60 | Trailer | Trailer down | `trlrsuspdwn` |  |
+| 61 | Trailer | Manual axle adjustment | `slideaxleman` |  |
+| 62 | Trailer | Slide axle forward | `slideaxlefwd` |  |
+| 63 | Trailer | Slide axle back | `slideaxlebwd` |  |
+| 64 | Interior | Raise left blind | `winlshadeup` |  |
+| 65 | Interior | Lower left blind | `winlshadedwn` |  |
+| 66 | Interior | Raise right blind | `winrshadeup` |  |
+| 67 | Interior | Lower right blind | `winrshadedwn` |  |
+| 68 | Interior | Entrance doors | `entrdoors` |  |
+| 69 | Interior | Dashboard display | `display` | `i` |
+| 70 | Interior | Infotainment | `infotainment` |  |
+| 71 | Interior | Parking camera | `parking_cams` |  |
+| 72 | Interior | Navigation zoom | `dashmapzoom` |  |
+| 73 | Interior | Trip reset | `tripreset` |  |
+| 74 | HUD | Quick info | `advmouse` | `f1` |
+| 75 | HUD | Show / hide widgets | `showhud` | `f3` |
+| 76 | HUD | Vehicle adjustment | `adjuster` | `f4` |
+| 77 | HUD | Services | `services` | `f7` |
+| 78 | HUD | Widget options | `advoptions` | `f6` |
+| 79 | HUD | Navigation zoom in | `advzoomin` |  |
+| 80 | HUD | Navigation zoom out | `advzoomout` | `f5` |
+| 81 | HUD | Destination mode | `advetamode` |  |
+| 82 | HUD | Assistant action 1 | `assistact1` | `1` |
+| 83 | HUD | Assistant action 2 | `assistact2` | `2` |
+| 84 | HUD | Assistant action 3 | `assistact3` | `3` |
+| 85 | HUD | Assistant action 4 | `assistact4` | `4` |
+| 86 | HUD | Assistant action 5 | `assistact5` | `5` |
+| 87 | HUD | Assistant action 6 | `assistact6` | `6` |
 
 ## Changing the panel
 
@@ -183,6 +245,16 @@ Start with `ets2-panel.exe doctor` while the game is running and the panel is cl
 - `scs` and `vjoy`: check that the buttons are bound.
 - `keyboard`: the game window has to be active. If the game runs as administrator,
   run `ets2-panel.exe` as administrator too.
+
+**The wipers do not turn off**
+
+"Wipers +" only goes up a step, as in the game. Use "Wipers off", or "Wipers −" to go
+down a step.
+
+**A button for something new does nothing**
+
+Interior lights, sun blinds, entrance doors and the parking camera need a recent
+version of the game, and some only work in certain trucks.
 
 **Suspension height or adaptive cruise mode is wrong**
 

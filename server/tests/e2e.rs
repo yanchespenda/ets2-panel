@@ -220,9 +220,9 @@ async fn the_editor_changes_open_panels_and_is_only_for_this_pc() {
     let file = || std::fs::read_to_string(temp.path().join("panel.toml")).unwrap();
     let before = file();
     let mut wrong = pages.clone();
-    wrong[0]["buttons"][0]["button"] = 99.into();
+    wrong[0]["buttons"][0]["button"] = 999.into();
     let (status, error) = http(local, "PUT", "/edit/layout", &[host], &wrong.to_string());
-    assert!(status == 400 && error.contains("99"), "{status} {error}");
+    assert!(status == 400 && error.contains("999"), "{status} {error}");
 
     pages[4]["title"] = "My tab".into();
     let change = pages.to_string();
@@ -244,7 +244,7 @@ async fn the_editor_changes_open_panels_and_is_only_for_this_pc() {
     assert_eq!(http(local, "PUT", "/edit/layout", &[host], &change), (200, String::new()));
     let config = receive(&mut ws, "the new config", |m| m["t"] == "config").await;
     assert_eq!(config["pages"][4]["title"], "My tab");
-    assert_eq!(file(), before.replace("title = \"Other\"", "title = \"My tab\""));
+    assert_eq!(file(), before.replace("title = \"Vehicle\"", "title = \"My tab\""));
 }
 
 /// A slider reaches the game in every way a pedal must also be let go of.

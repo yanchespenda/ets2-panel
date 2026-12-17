@@ -114,8 +114,8 @@ fn value(ty: scs_value_type_t, number: f64) -> scs_value_t {
 }
 
 /// Button name or game function -> on/off channel it toggles. The buttons are
-/// "bound" like the default `panel.toml` suggests. Retarder and cruise control
-/// are handled separately.
+/// "bound" like the default `panel.toml` suggests. Retarder, wipers and cruise
+/// control are handled separately.
 const TOGGLES: &[(&str, &str, &str)] = &[
     ("Button 03", "engbraketog", "truck.brake.motor"),
     ("Button 11", "parkingbrake", "truck.brake.parking"),
@@ -128,7 +128,6 @@ const TOGGLES: &[(&str, &str, &str)] = &[
     ("Button 24", "flasher4way", "truck.hazard.warning"),
     ("Button 25", "lblinker", "truck.lblinker"),
     ("Button 26", "rblinker", "truck.rblinker"),
-    ("Button 27", "wipers", "truck.wipers"),
     ("Button 28", "engine", "truck.engine.enabled"),
     ("Button 29", "engineelect", "truck.electric.enabled"),
     ("Button 30", "diflock", "truck.differential_lock"),
@@ -164,6 +163,7 @@ fn main() {
 
     let start = Instant::now();
     let mut retarder = 0u32;
+    let mut wipers = 0u32;
     let mut cruise = 80.0;
     let mut cruise_on = true;
     let mut on = vec!["truck.engine.enabled", "truck.electric.enabled", "truck.light.beam.low"];
@@ -185,6 +185,7 @@ fn main() {
                 "truck.cruise_control" => if cruise_on { cruise / 3.6 } else { 0.0 },
                 "truck.navigation.speed.limit" => 90.0 / 3.6,
                 "truck.brake.retarder" => f64::from(retarder),
+                "truck.wipers" => f64::from(wipers),
                 "truck.fuel.amount" => 420.0 - t,
                 "truck.brake.air.pressure" => 118.0,
                 name => f64::from(on.contains(&name)),
@@ -220,6 +221,10 @@ fn main() {
                     match name.as_str() {
                         "Button 01" | "retarderup" => retarder = (retarder + 1).min(3),
                         "Button 02" | "retarderdown" => retarder = retarder.saturating_sub(1),
+                        // Like the real game, this never goes back to off.
+                        "Button 27" | "wipers" => wipers = (wipers + 1).min(3),
+                        "wipersback" => wipers = wipers.saturating_sub(1),
+                        "wipers0" => wipers = 0,
                         "Button 04" | "cruiectrl" => cruise_on = !cruise_on,
                         "Button 05" | "cruiectrlinc" => cruise += 1.0,
                         "Button 06" | "cruiectrldec" => cruise -= 1.0,

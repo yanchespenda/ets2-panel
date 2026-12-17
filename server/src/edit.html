@@ -80,6 +80,7 @@ label small,.hint{font-weight:400;font-size:13px;color:var(--muted)}
    },
    'Brakes and retarder': {
     parkingbrake: 'Parking brake',
+    handbrake: 'Hand brake',
     trailerbrake: 'Trailer brake',
     motorbrake: 'Engine brake',
     engbraketog: 'Engine brake on/off',
@@ -104,6 +105,7 @@ label small,.hint{font-weight:400;font-size:13px;color:var(--muted)}
     hblight: 'High beam',
     lighthorn: 'Flash high beam',
     beacon: 'Beacon',
+    cabinlight: 'Interior lights',
     flasher4way: 'Hazard lights',
     lblinker: 'Left indicator',
     lblinkerh: 'Left indicator (hold)',
@@ -142,24 +144,51 @@ label small,.hint{font-weight:400;font-size:13px;color:var(--muted)}
     ignitionoff: 'Ignition: off',
     ignitionon: 'Ignition: on',
     ignitionstrt: 'Ignition: start',
+    transemi: 'Gearbox: automatic/sequential',
     tranpwrmode: 'Transmission power mode',
     gearup: 'Gear up',
     geardown: 'Gear down',
+    gearuphint: 'Gear up hint',
+    geardownhint: 'Gear down hint',
     geardrive: 'Transmission: drive (D)',
     gearreverse: 'Transmission: reverse (R)',
     gear0: 'Transmission: neutral (N)',
    },
    'Cab and assistance': {
-    laneassist: 'Lane assist',
-    laneassmode: 'Lane assist: change mode',
+    laneassist: 'Lane keeping assistant',
+    laneassmode: 'Lane assistant: change mode',
+    embrake: 'Emergency brake',
     lwinopen: 'Left window: open',
     lwinclose: 'Left window: close',
     rwinopen: 'Right window: open',
     rwinclose: 'Right window: close',
-    showmirrors: 'On-screen mirrors',
+    winlshadeup: 'Left sun blind: raise',
+    winlshadedwn: 'Left sun blind: lower',
+    winrshadeup: 'Right sun blind: raise',
+    winrshadedwn: 'Right sun blind: lower',
+    entrdoors: 'Entrance doors',
     display: 'Dashboard display: next',
     infotainment: 'Infotainment',
+    parking_cams: 'Parking camera',
+    dashmapzoom: 'Dashboard navigation zoom',
     tripreset: 'Trip reset',
+   },
+   'On-screen information': {
+    advmouse: 'Quick info (F1)',
+    showmirrors: 'On-screen mirrors (F2)',
+    showhud: 'Show/hide widgets (F3)',
+    adjuster: 'Vehicle adjustment (F4)',
+    services: 'Services and adjustments (F7)',
+    advetamode: 'Navigation: destination mode',
+    advzoomin: 'Navigation: zoom in',
+    advzoomout: 'Navigation: zoom out (F5)',
+    advoptions: 'Widget options (F6)',
+    assistact1: 'Assistant action 1',
+    assistact2: 'Assistant action 2',
+    assistact3: 'Assistant action 3',
+    assistact4: 'Assistant action 4',
+    assistact5: 'Assistant action 5',
+    assistact6: 'Assistant action 6',
    },
    'Radio': {
     radio: 'Radio',
@@ -255,7 +284,7 @@ label small,.hint{font-weight:400;font-size:13px;color:var(--muted)}
   const everyButton = () => pages.flatMap((p) => p.buttons);
   const defaultPage = (layout) => data.defaults.find((p) => p.layout === layout);
 
-  function freeNumber(key = 'button', last = 64) {
+  function freeNumber(key = 'button', last = 128) {
     const used = new Set(everyButton().map((b) => b[key]));
     for (let n = 1; n <= last; n++) if (!used.has(n)) return n;
     return null;
@@ -434,7 +463,7 @@ label small,.hint{font-weight:400;font-size:13px;color:var(--muted)}
       field('Press', '', choice('f-mode', [option('tap', 'Short press'), option('hold', 'Pressed while held')], b.mode, update('mode'))),
       field('Lights up with', '', choice('f-state', lit, b.state, update('state'))),
       field('Show a number', '', choice('f-value', numbers, b.value, update('value'))),
-      field('Button number', 'For the "scs" and "vjoy" backends, 1-64.', make('input', { id: 'f-button', type: 'number', min: 1, max: 64, value: b.button || '', oninput: (e) => update('button')(e.target.value === '' ? null : Number(e.target.value)) })),
+      field('Button number', 'For the "scs" and "vjoy" backends, 1-128.', make('input', { id: 'f-button', type: 'number', min: 1, max: 128, value: b.button || '', oninput: (e) => update('button')(e.target.value === '' ? null : Number(e.target.value)) })),
       field('Keyboard key', 'For the "keyboard" backend, such as k, F13 or ctrl+k.', make('input', { id: 'f-key', value: b.key || '', oninput: (e) => update('key')(e.target.value.trim() || null) }))
     ];
     if (grid) {
