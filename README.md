@@ -1,170 +1,174 @@
 # ETS2 Panel
 
-Panel tombol dan speedometer untuk Euro Truck Simulator 2 dan American Truck
-Simulator di layar HP atau tablet. Buka lewat browser, tanpa memasang aplikasi di HP.
+A button panel and speedometer for Euro Truck Simulator 2 and American Truck
+Simulator on your phone or tablet. It opens in the browser, so there is nothing to
+install on the phone.
 
-- **Speedometer:** kecepatan, gigi, RPM, BBM, batas kecepatan, dan lampu indikator
-- **Tombol kontrol:** cruise control, retarder, engine brake, suspensi udara,
-  lampu, dan lainnya. Tombol menyala mengikuti keadaan truk
-- **Bisa diatur:** susun tab dan tombol sendiri lewat editor di browser
+- **Speedometer:** speed, gear, RPM, fuel, speed limit and warning lights
+- **Controls:** cruise control, retarder, engine brake, air suspension, lights and
+  more. Buttons light up to match the truck
+- **Customisable:** arrange your own tabs and buttons with an editor in the browser
 
-> **Status:** masih pengembangan. Sudah diuji dengan game tiruan, belum di game
-> asli. Lihat Fase 5 di [PLAN.md](PLAN.md).
+> **Status:** in development. Tested with a stand-in for the game, not yet in the
+> real one. See phase 5 in [PLAN.md](PLAN.md) (in Indonesian).
 
-## Instalasi
+## Installation
 
-Butuh Windows 10/11 64-bit dan ETS2 atau ATS. HP harus satu jaringan Wi-Fi dengan PC.
+You need 64-bit Windows 10 or 11 and ETS2 or ATS. The phone has to be on the same
+Wi-Fi network as the PC.
 
-1. Unduh zip dari [Releases](https://github.com/yanchespenda/ets2-panel/releases)
-   dan ekstrak ke folder tetap, misalnya `C:\ets2-panel`. `unstable` adalah build
-   terbaru dari `main`.
-2. Tutup game-nya, buka terminal di folder itu, lalu jalankan:
+1. Download the zip from [Releases](https://github.com/yanchespenda/ets2-panel/releases)
+   and extract it to a permanent folder, such as `C:\ets2-panel`. `unstable` is the
+   latest build of `main`.
+2. Close the game, open a terminal in that folder and run:
 
    ```
    .\ets2-panel.exe setup
    ```
 
-   Pilih cara mengirim tombol (lihat di bawah). Setup mencari folder game lewat
-   Steam dan memasang plugin, di ETS2 dan ATS kalau keduanya ada.
-3. Jalankan `ets2-panel.exe`. Scan QR code yang muncul, atau buka alamatnya di HP.
-4. Jalankan game-nya. Dengan pilihan `direct`, tombol langsung bisa dipakai.
-   Pilihan lain perlu [bind](#bind-tombol) dulu.
+   Choose how buttons reach the game (see below). Setup finds the game through
+   Steam and installs the plugin, in both ETS2 and ATS if you have both.
+3. Run `ets2-panel.exe`. Scan the QR code it shows, or open the address on your
+   phone.
+4. Start the game. With `direct`, the buttons work right away. The other options
+   need [binding](#binding-the-buttons) first.
 
-## Cara mengirim tombol
+## How buttons reach the game
 
-| `backend` | Kelebihan | Kekurangan |
+| `backend` | Advantages | Drawbacks |
 |---|---|---|
-| `direct` (disarankan) | Tanpa bind, tanpa driver, tidak bentrok dengan keyboard | Hanya fungsi yang didukung game |
-| `scs` | Bisa di-bind ke fungsi apa pun di game | Tombol di-bind sendiri |
-| `keyboard` | Sebagian tombol langsung jalan dengan tombol bawaan ETS2 | Tombol masuk ke jendela mana pun yang sedang aktif |
-| `vjoy` | Terlihat sebagai joystick biasa | Butuh driver pihak ketiga, tombol di-bind sendiri |
+| `direct` (recommended) | No binding, no driver, no clashes with the keyboard | Only functions the game supports this way |
+| `scs` | Can be bound to any function in the game | You bind the buttons yourself |
+| `keyboard` | Some buttons work right away with the default ETS2 keys | Keys go to whichever window is active |
+| `vjoy` | Looks like a normal joystick | Needs a third-party driver, and you bind the buttons yourself |
 
-Kecepatan, lampu, dan status lain selalu berasal dari plugin, apa pun pilihannya.
-Untuk mengganti, jalankan `setup` lagi atau ubah `backend` di `panel.toml`.
+Speed, lights and other status always come from the plugin, whichever you choose.
+To switch, run `setup` again or change `backend` in `panel.toml`.
 
-## Bind tombol
+## Binding the buttons
 
-Tidak perlu untuk `direct`. Untuk `scs` dan `vjoy`: buka menu kontrol di game, pilih fungsinya, lalu tekan
-tombol di HP. Dengan `scs`, device-nya bernama "ETS2 Panel". Untuk `keyboard`,
-tombol yang kolom "Keyboard"-nya kosong perlu diisi dulu di `panel.toml`.
+Not needed for `direct`. For `scs` and `vjoy`: open the controls menu in the game,
+pick the function, then press the button on your phone. With `scs`, the device is
+called "ETS2 Panel". For `keyboard`, buttons with an empty "Keyboard" column need a
+key first.
 
-Nama fungsi di bawah adalah nama di `controls.sii`; nama di menu game bisa
-berbeda.
+The function names below are those in `controls.sii`; the game's menu may word them
+differently.
 
-| Tombol | Tab | Label | Fungsi game | Keyboard |
+| Button | Tab | Label | Game function | Keyboard |
 |---|---|---|---|---|
-| 01 | Rem | Retarder + | `retarderup` | `;` |
-| 02 | Rem | Retarder − | `retarderdown` | `'` |
-| 03 | Rem | Engine brake | `engbraketog` | `b` |
+| 01 | Brakes | Retarder + | `retarderup` | `;` |
+| 02 | Brakes | Retarder − | `retarderdown` | `'` |
+| 03 | Brakes | Engine brake | `engbraketog` | `b` |
 | 04 | Cruise | Cruise | `cruiectrl` | `c` |
 | 05 | Cruise | Cruise + | `cruiectrlinc` |  |
 | 06 | Cruise | Cruise − | `cruiectrldec` |  |
 | 07 | Cruise | Resume | `cruiectrlres` |  |
-| 08 | Cruise | Ganti mode | `accmode` |  |
-| 09 | Rem | Engine brake + | `engbrakeup` |  |
-| 10 | Rem | Engine brake − | `engbrakedwn` |  |
-| 11 | Rem | Rem parkir | `parkingbrake` | `space` |
-| 12 | Rem | Rem trailer (tahan) | `trailerbrake` |  |
-| 13 | Suspensi | Depan naik | `frontsuspup` |  |
-| 14 | Suspensi | Depan turun | `frontsuspdwn` |  |
-| 15 | Suspensi | Belakang naik | `rearsuspup` |  |
-| 16 | Suspensi | Belakang turun | `rearsuspdwn` |  |
-| 17 | Suspensi | Reset tinggi | `suspreset` |  |
-| 18 | Suspensi | Lift axle truk | `liftaxle` | `u` |
-| 19 | Suspensi | Lift axle trailer | `liftaxlet` |  |
-| 20 | Lampu | Lampu dekat | `light` | `l` |
-| 21 | Lampu | Lampu parkir | `lightpark` |  |
-| 22 | Lampu | Lampu jauh | `hblight` | `k` |
-| 23 | Lampu | Beacon | `beacon` | `o` |
-| 24 | Lampu | Hazard | `flasher4way` | `f` |
-| 25 | Lampu | Sein kiri | `lblinker` | `[` |
-| 26 | Lampu | Sein kanan | `rblinker` | `]` |
-| 27 | Lampu | Wiper | `wipers` | `p` |
-| 28 | Lainnya | Mesin | `engine` | `e` |
-| 29 | Lainnya | Kelistrikan | `engineelect` |  |
-| 30 | Lainnya | Diff lock | `diflock` | `v` |
-| 31 | Lainnya | Lane assist | `laneassist` |  |
-| 32 | Lainnya | Buka jendela kiri | `lwinopen` |  |
-| 33 | Lainnya | Tutup jendela kiri | `lwinclose` |  |
-| 34 | Lainnya | Buka jendela kanan | `rwinopen` |  |
-| 35 | Lainnya | Tutup jendela kanan | `rwinclose` |  |
-| 36 | Lainnya | Spion di layar | `showmirrors` | `f2` |
+| 08 | Cruise | Change mode | `accmode` |  |
+| 09 | Brakes | Engine brake + | `engbrakeup` |  |
+| 10 | Brakes | Engine brake − | `engbrakedwn` |  |
+| 11 | Brakes | Parking brake | `parkingbrake` | `space` |
+| 12 | Brakes | Trailer brake (hold) | `trailerbrake` |  |
+| 13 | Suspension | Front up | `frontsuspup` |  |
+| 14 | Suspension | Front down | `frontsuspdwn` |  |
+| 15 | Suspension | Rear up | `rearsuspup` |  |
+| 16 | Suspension | Rear down | `rearsuspdwn` |  |
+| 17 | Suspension | Reset height | `suspreset` |  |
+| 18 | Suspension | Truck lift axle | `liftaxle` | `u` |
+| 19 | Suspension | Trailer lift axle | `liftaxlet` |  |
+| 20 | Lights | Low beam | `light` | `l` |
+| 21 | Lights | Parking lights | `lightpark` |  |
+| 22 | Lights | High beam | `hblight` | `k` |
+| 23 | Lights | Beacon | `beacon` | `o` |
+| 24 | Lights | Hazard lights | `flasher4way` | `f` |
+| 25 | Lights | Left indicator | `lblinker` | `[` |
+| 26 | Lights | Right indicator | `rblinker` | `]` |
+| 27 | Lights | Wipers | `wipers` | `p` |
+| 28 | Other | Engine | `engine` | `e` |
+| 29 | Other | Electricity | `engineelect` |  |
+| 30 | Other | Diff lock | `diflock` | `v` |
+| 31 | Other | Lane assist | `laneassist` |  |
+| 32 | Other | Open left window | `lwinopen` |  |
+| 33 | Other | Close left window | `lwinclose` |  |
+| 34 | Other | Open right window | `rwinopen` |  |
+| 35 | Other | Close right window | `rwinclose` |  |
+| 36 | Other | On-screen mirrors | `showmirrors` | `f2` |
 
-## Mengatur panel
+## Changing the panel
 
-Di PC yang menjalankan `ets2-panel`, buka <http://localhost:25800/edit>. Di sana
-Anda bisa menambah, mengubah, menyeret, dan menghapus tombol dan tab. Setelah
-disimpan, panel di HP langsung ikut berubah. Versi sebelumnya disimpan sebagai
-`panel.toml.bak`.
+On the PC that runs `ets2-panel`, open <http://localhost:25800/edit>. There you can
+add, change, drag and delete buttons and tabs. Once saved, the panel on your phone
+changes right away. The previous version is kept as `panel.toml.bak`.
 
-Editor sengaja tidak bisa dibuka dari HP atau PC lain, karena panel tidak memakai
-password.
+The editor deliberately does not open on a phone or another PC, because the panel
+has no password.
 
-Pengaturan lain, seperti `backend` dan alamat, ada di `panel.toml` di samping
-`ets2-panel.exe`. Jalankan ulang setelah mengubahnya. Penjelasan
-tiap pengaturan ada di dalam filenya. Kalau isinya salah, pesan saat start
-menunjukkan bagian yang perlu diperbaiki. Hapus filenya untuk kembali ke default.
+Other settings, such as `backend` and the address, are in `panel.toml` next to
+`ets2-panel.exe`. Restart after changing them. Each setting is explained in the
+file. If something in it is wrong, the message at start says what to fix. Delete
+the file to go back to the defaults.
 
-## Kalau ada masalah
+## Troubleshooting
 
-Mulai dengan `ets2-panel.exe doctor` saat game sedang jalan dan panel ditutup.
+Start with `ets2-panel.exe doctor` while the game is running and the panel is closed.
 
-**HP tidak bisa membuka alamatnya**
+**The phone cannot open the address**
 
-- Pastikan HP memakai Wi-Fi yang sama, bukan data seluler atau jaringan tamu.
-- Saat pertama kali jalan, Windows menanyakan izin firewall. Kalau terlanjur
-  ditolak, buka terminal sebagai administrator dan jalankan:
+- Check that the phone is on the same Wi-Fi, not on mobile data or a guest network.
+- The first time it runs, Windows asks for permission in the firewall. If you
+  refused, open a terminal as administrator and run:
 
   ```
   netsh advfirewall firewall add rule name="ETS2 Panel" dir=in action=allow protocol=TCP localport=25800 profile=private
   ```
 
-  Aturan ini hanya berlaku kalau jaringan Anda diatur sebagai "Private" di Windows.
-  Aturan blokir untuk `ets2-panel.exe` yang dibuat saat menolak tadi perlu dihapus
-  di Windows Defender Firewall, karena blokir lebih diutamakan.
-- Kalau PC punya VPN atau beberapa jaringan, alamat yang dicetak bisa salah.
-  Cari alamat IPv4 yang benar dengan `ipconfig`.
+  This rule only applies if your network is set to "Private" in Windows. Also delete
+  the block rule for `ets2-panel.exe` that refusing created, in Windows Defender
+  Firewall, because block rules take priority.
+- With a VPN or several networks, the printed address can be the wrong one. Find
+  the right IPv4 address with `ipconfig`.
 
-**Panel menampilkan "Tanpa game"**
+**The panel says "No game"**
 
-- Pastikan plugin terpasang: `ets2-panel.exe plugin status`.
-- Cari baris `[ets2-panel]` di `Documents\Euro Truck Simulator 2\game.log.txt`
-  (atau `American Truck Simulator`).
+- Check that the plugin is installed: `ets2-panel.exe plugin status`.
+- Look for `[ets2-panel]` in `Documents\Euro Truck Simulator 2\game.log.txt` (or
+  `American Truck Simulator`).
 
-**Tombol tidak berpengaruh di game**
+**Buttons do nothing in the game**
 
-- `direct`: cari `direct device ready` di `game.log.txt`. Kalau yang muncul
-  `registration failed`, pakai `scs` dan bind tombolnya.
-- `scs` dan `vjoy`: pastikan tombolnya sudah di-bind.
-- `keyboard`: jendela ETS2 harus aktif. Kalau ETS2 jalan sebagai administrator,
-  jalankan `ets2-panel.exe` sebagai administrator juga.
+- `direct`: look for `direct device ready` in `game.log.txt`. If it says
+  `registration failed` instead, use `scs` and bind the buttons.
+- `scs` and `vjoy`: check that the buttons are bound.
+- `keyboard`: the game window has to be active. If the game runs as administrator,
+  run `ets2-panel.exe` as administrator too.
 
-**Tinggi suspensi atau mode cruise adaptif tidak cocok**
+**Suspension height or adaptive cruise mode is wrong**
 
-Game tidak mengirim keduanya, jadi panel menghitung dari tombol yang ditekan.
-Pakai "Reset tinggi" dan "Samakan: mati" untuk menyamakan lagi.
+The game does not report either, so the panel counts your presses. Use "Reset
+height" and "Mark as off" to line them up again.
 
-## Keamanan
+## Security
 
-Panel tidak memakai password: siapa pun di jaringan yang sama bisa membukanya dan
-menekan tombol, tapi tidak bisa mengubah tombolnya. Pakai di jaringan rumah. Untuk membatasi ke PC sendiri, isi
-`listen = "127.0.0.1:25800"`.
+The panel has no password: anyone on the same network can open it and press
+buttons, but not change them. Use it on your home network. To keep it to your own
+PC, set `listen = "127.0.0.1:25800"`.
 
-Aturan TruckersMP soal plugin belum dicek. Cek dulu sebelum dipakai online.
+Whether TruckersMP allows this plugin has not been checked. Find out before using
+it online.
 
-## Menghapus
+## Uninstalling
 
 ```
 .\ets2-panel.exe uninstall
 ```
 
-Lalu hapus foldernya. Kalau vJoy ikut terpasang dan tidak dipakai program lain,
-hapus "vJoy Device Driver" lewat Settings > Apps.
+Then delete the folder. If vJoy was installed and no other program needs it, remove
+"vJoy Device Driver" in Settings > Apps.
 
-## Pengembangan
+## Development
 
-Butuh Rust. Semua kecuali bagian khusus Windows bisa dijalankan di Linux dengan
-game tiruan:
+You need Rust. Everything except the Windows-only parts runs on Linux with a
+stand-in for the game:
 
 ```
 cargo run --release -p ets2-panel
@@ -172,10 +176,11 @@ cargo run --release -p ets2-panel-plugin --example fakegame -- 300
 cargo test --workspace
 ```
 
-Arsitektur dan hasil riset ada di [RND.md](RND.md), rencana di [PLAN.md](PLAN.md).
-Setiap push ke `main` menghasilkan rilis `unstable`; tag `v*` menghasilkan rilis
-stabil. Versi di `Cargo.toml` harus sama dengan tag-nya.
+The architecture and research are in [RND.md](RND.md) and the plan is in
+[PLAN.md](PLAN.md), both in Indonesian. Every push to `main` publishes the
+`unstable` release; a `v*` tag publishes a stable one. The version in `Cargo.toml`
+must match the tag.
 
-## Lisensi
+## License
 
 [MIT](LICENSE)

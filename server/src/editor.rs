@@ -40,7 +40,7 @@ async fn this_pc_only(ConnectInfo(peer): ConnectInfo<SocketAddr>, request: Reque
     if peer.ip().is_loopback() && local_name && same_origin(request.headers()) {
         next.run(request).await
     } else {
-        let text = "Editor hanya bisa dibuka di PC yang menjalankan ets2-panel, lewat alamat http://localhost";
+        let text = "The editor only opens on the PC that runs ets2-panel, at http://localhost";
         (StatusCode::FORBIDDEN, text).into_response()
     }
 }

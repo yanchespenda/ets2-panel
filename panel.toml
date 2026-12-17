@@ -1,41 +1,41 @@
-# Pengaturan ETS2 Panel. Jalankan ulang ets2-panel setelah mengubah file ini.
-# Tombol lebih mudah diubah lewat http://localhost:25800/edit di PC ini.
+# ETS2 Panel settings. Restart ets2-panel after changing this file.
+# Buttons are easier to change at http://localhost:25800/edit on this PC.
 
-# Alamat yang didengarkan. 0.0.0.0 = bisa dibuka dari perangkat lain di jaringan.
+# Address to listen on. 0.0.0.0 = other devices on the network can open the panel.
 listen = "0.0.0.0:25800"
 
-# Cara mengirim tombol ke game:
-#   "direct"    plugin langsung menjalankan fungsi game, memakai "game". Tanpa
-#               bind apa pun. Paling disarankan.
-#   "scs"       plugin menjadi device "ETS2 Panel", memakai "button". Tombolnya
-#               di-bind sendiri di menu kontrol game.
-#   "keyboard"  menekan tombol keyboard, memakai "key". Tanpa pemasangan, tapi
-#               tombol masuk ke jendela mana pun yang sedang aktif.
-#   "vjoy"      lewat joystick virtual vJoy, memakai "button". Siapkan dulu dengan
+# How button presses reach the game:
+#   "direct"    the plugin runs the game function in "game". Nothing to bind.
+#               Recommended.
+#   "scs"       the plugin acts as a device called "ETS2 Panel", using "button".
+#               You bind its buttons in the game's controls menu.
+#   "keyboard"  presses the keyboard key in "key". Nothing to install, but the key
+#               goes to whichever window is active.
+#   "vjoy"      a vJoy virtual joystick, using "button". Prepare it first with
 #               "ets2-panel vjoy setup".
-# Status di panel (kecepatan, lampu, ...) selalu berasal dari plugin.
+# The status on the panel (speed, lights, ...) always comes from the plugin.
 backend = "direct"
 
-# Nomor device vJoy, 1-16. Ganti kalau device 1 sudah dipakai program lain.
+# vJoy device number, 1-16. Change it if another program already uses device 1.
 vjoy_device = 1
 
-# Tiap [[page]] adalah satu tab di layar tombol kontrol.
-#   title   nama tab
-#   layout  "grid" untuk petak tombol bebas. "cruise", "brake", dan "suspension"
-#           punya tampilan khusus dan hanya menerima id yang dipakai di bawah;
-#           tombol yang dihapus dari daftar tidak ditampilkan.
+# Each [[page]] is a tab on the controls screen.
+#   title   name of the tab
+#   layout  "grid" for any buttons you like. "cruise", "brake" and "suspension"
+#           have their own design and only accept the ids used below; buttons
+#           removed from the list are not shown.
 #
-# Tiap [[page.button]]:
-#   id      nama unik
-#   label   teks di tombol
-#   game    fungsi game, dengan nama seperti di controls.sii
-#   button  nomor tombol di game, 1-64 (5 = "Button 05" di menu kontrol)
-#   key     tombol keyboard: "k", "F13", "numpad1", "space", atau kombinasi seperti
-#           "ctrl+k". Isinya di bawah adalah tombol bawaan ETS2; yang tidak punya
-#           tombol bawaan perlu diisi dan di-bind sendiri.
-#   mode    "tap" (tekan sebentar, default) atau "hold" (ditekan selama ditahan)
-#   state   opsional: data telemetry yang membuat tombol menyala
-#   value   opsional: data telemetry yang ditampilkan sebagai angka
+# Each [[page.button]]:
+#   id      unique name
+#   label   text on the button
+#   game    game function, named as in controls.sii
+#   button  button number in the game, 1-64 (5 = "Button 05" in the controls menu)
+#   key     keyboard key: "k", "F13", "numpad1", "space", or a combination such as
+#           "ctrl+k". Filled in below with the ETS2 defaults; functions without a
+#           default key need one from you, bound in the game.
+#   mode    "tap" (short press, default) or "hold" (pressed while you hold it)
+#   state   optional: telemetry value that lights the button up
+#   value   optional: telemetry value shown as a number
 
 [[page]]
 title = "Cruise"
@@ -69,12 +69,12 @@ button = 7
 
 [[page.button]]
 id = "acc_mode"
-label = "Ganti mode"
+label = "Change mode"
 game = "accmode"
 button = 8
 
 [[page]]
-title = "Rem"
+title = "Brakes"
 layout = "brake"
 
 [[page.button]]
@@ -113,7 +113,7 @@ button = 10
 
 [[page.button]]
 id = "parking_brake"
-label = "Rem parkir"
+label = "Parking brake"
 game = "parkingbrake"
 button = 11
 key = "space"
@@ -121,52 +121,52 @@ state = "parking_brake"
 
 [[page.button]]
 id = "trailer_brake"
-label = "Rem trailer (tahan)"
+label = "Trailer brake (hold)"
 game = "trailerbrake"
 button = 12
 mode = "hold"
 
 [[page]]
-title = "Suspensi"
+title = "Suspension"
 layout = "suspension"
 
 [[page.button]]
 id = "front_up"
-label = "Depan naik"
+label = "Front up"
 game = "frontsuspup"
 button = 13
 mode = "hold"
 
 [[page.button]]
 id = "front_down"
-label = "Depan turun"
+label = "Front down"
 game = "frontsuspdwn"
 button = 14
 mode = "hold"
 
 [[page.button]]
 id = "rear_up"
-label = "Belakang naik"
+label = "Rear up"
 game = "rearsuspup"
 button = 15
 mode = "hold"
 
 [[page.button]]
 id = "rear_down"
-label = "Belakang turun"
+label = "Rear down"
 game = "rearsuspdwn"
 button = 16
 mode = "hold"
 
 [[page.button]]
 id = "suspension_reset"
-label = "Reset tinggi"
+label = "Reset height"
 game = "suspreset"
 button = 17
 
 [[page.button]]
 id = "lift_axle"
-label = "Lift axle truk"
+label = "Truck lift axle"
 game = "liftaxle"
 button = 18
 key = "u"
@@ -174,18 +174,18 @@ state = "lift_axle"
 
 [[page.button]]
 id = "trailer_lift_axle"
-label = "Lift axle trailer"
+label = "Trailer lift axle"
 game = "liftaxlet"
 button = 19
 state = "trailer_lift_axle"
 
 [[page]]
-title = "Lampu"
+title = "Lights"
 layout = "grid"
 
 [[page.button]]
 id = "low_beam"
-label = "Lampu dekat"
+label = "Low beam"
 game = "light"
 button = 20
 key = "l"
@@ -193,14 +193,14 @@ state = "low_beam"
 
 [[page.button]]
 id = "parking_lights"
-label = "Lampu parkir"
+label = "Parking lights"
 game = "lightpark"
 button = 21
 state = "parking_lights"
 
 [[page.button]]
 id = "high_beam"
-label = "Lampu jauh"
+label = "High beam"
 game = "hblight"
 button = 22
 key = "k"
@@ -216,7 +216,7 @@ state = "beacon"
 
 [[page.button]]
 id = "hazard"
-label = "Hazard"
+label = "Hazard lights"
 game = "flasher4way"
 button = 24
 key = "f"
@@ -224,7 +224,7 @@ state = "hazard"
 
 [[page.button]]
 id = "blinker_l"
-label = "Sein kiri"
+label = "Left indicator"
 game = "lblinker"
 button = 25
 key = "["
@@ -232,7 +232,7 @@ state = "blinker_l"
 
 [[page.button]]
 id = "blinker_r"
-label = "Sein kanan"
+label = "Right indicator"
 game = "rblinker"
 button = 26
 key = "]"
@@ -240,19 +240,19 @@ state = "blinker_r"
 
 [[page.button]]
 id = "wipers"
-label = "Wiper"
+label = "Wipers"
 game = "wipers"
 button = 27
 key = "p"
 state = "wipers"
 
 [[page]]
-title = "Lainnya"
+title = "Other"
 layout = "grid"
 
 [[page.button]]
 id = "engine"
-label = "Mesin"
+label = "Engine"
 game = "engine"
 button = 28
 key = "e"
@@ -260,7 +260,7 @@ state = "engine_on"
 
 [[page.button]]
 id = "electric"
-label = "Kelistrikan"
+label = "Electricity"
 game = "engineelect"
 button = 29
 state = "electric_on"
@@ -281,35 +281,35 @@ button = 31
 
 [[page.button]]
 id = "window_l_open"
-label = "Buka jendela kiri"
+label = "Open left window"
 game = "lwinopen"
 button = 32
 mode = "hold"
 
 [[page.button]]
 id = "window_l_close"
-label = "Tutup jendela kiri"
+label = "Close left window"
 game = "lwinclose"
 button = 33
 mode = "hold"
 
 [[page.button]]
 id = "window_r_open"
-label = "Buka jendela kanan"
+label = "Open right window"
 game = "rwinopen"
 button = 34
 mode = "hold"
 
 [[page.button]]
 id = "window_r_close"
-label = "Tutup jendela kanan"
+label = "Close right window"
 game = "rwinclose"
 button = 35
 mode = "hold"
 
 [[page.button]]
 id = "mirrors"
-label = "Spion di layar"
+label = "On-screen mirrors"
 game = "showmirrors"
 button = 36
 key = "f2"

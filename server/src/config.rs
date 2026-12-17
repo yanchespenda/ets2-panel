@@ -377,10 +377,10 @@ mod tests {
     #[test]
     fn reports_every_problem() {
         let error = error(&grid(
-            "[[page.button]]\nid = \"a\"\nlabel = \"A\"\nbutton = 0\nstate = \"lampu\"\n\
+            "[[page.button]]\nid = \"a\"\nlabel = \"A\"\nbutton = 0\nstate = \"lights\"\n\
              [[page.button]]\nid = \"a\"\nlabel = \"B\"\nbutton = 65\nkey = \"f99\"\ngame = \"retarder\"\nvalue = \"beacon\"",
         ));
-        for part in ["button = 0 must be 1 to 64", "button = 65", "unknown key \"f99\"", "unknown game \"retarder\"", "more than once", "state \"lampu\"", "value \"beacon\""] {
+        for part in ["button = 0 must be 1 to 64", "button = 65", "unknown key \"f99\"", "unknown game \"retarder\"", "more than once", "state \"lights\"", "value \"beacon\""] {
             assert!(error.contains(part), "{part:?} missing in:\n{error}");
         }
     }

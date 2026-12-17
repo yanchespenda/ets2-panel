@@ -224,7 +224,7 @@ async fn the_editor_changes_open_panels_and_is_only_for_this_pc() {
     let (status, error) = http(local, "PUT", "/edit/layout", &[host], &wrong.to_string());
     assert!(status == 400 && error.contains("99"), "{status} {error}");
 
-    pages[4]["title"] = "Tab saya".into();
+    pages[4]["title"] = "My tab".into();
     let change = pages.to_string();
     // Another website, and a website whose name points to this PC.
     let other_site = [host, ("Origin", "http://example.com")];
@@ -243,6 +243,6 @@ async fn the_editor_changes_open_panels_and_is_only_for_this_pc() {
 
     assert_eq!(http(local, "PUT", "/edit/layout", &[host], &change), (200, String::new()));
     let config = receive(&mut ws, "the new config", |m| m["t"] == "config").await;
-    assert_eq!(config["pages"][4]["title"], "Tab saya");
-    assert_eq!(file(), before.replace("title = \"Lainnya\"", "title = \"Tab saya\""));
+    assert_eq!(config["pages"][4]["title"], "My tab");
+    assert_eq!(file(), before.replace("title = \"Other\"", "title = \"My tab\""));
 }
