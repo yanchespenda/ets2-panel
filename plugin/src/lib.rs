@@ -30,7 +30,7 @@ pub const TELEMETRY_ADDR: &str = "127.0.0.1:25801";
 /// Where the plugin listens for button datagrams from the panel server.
 pub const INPUT_ADDR: &str = "127.0.0.1:25802";
 /// Number of virtual buttons on the device.
-pub const BUTTON_COUNT: usize = 64;
+pub const BUTTON_COUNT: usize = 128;
 /// First byte of a button datagram: `[BUTTON_PACKET, index, pressed]`.
 pub const BUTTON_PACKET: u8 = b'B';
 /// First byte of a function datagram: `[FUNCTION_PACKET, pressed, name...]`.
@@ -54,7 +54,8 @@ const TRAILER_BRAKE: usize = 3;
 /// A device the game does not read must not make its queue grow forever.
 const MAX_QUEUED: usize = 256;
 
-const SEND_INTERVAL: Duration = Duration::from_millis(100);
+/// About 30 times a second; the panel fills in the movement in between.
+const SEND_INTERVAL: Duration = Duration::from_millis(30);
 
 #[derive(Clone, Copy)]
 enum Kind {

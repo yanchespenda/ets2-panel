@@ -67,7 +67,8 @@ h1{margin:0;font-family:var(--display);font-weight:600}
 /* Controls */
 #v-ctrl{gap:12px;padding:12px}
 #rail{width:128px;flex-shrink:0;display:flex;flex-direction:column;gap:6px}
-#rail .tab{flex:1;text-align:left;font-size:16px}
+#tabs{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px;overflow-y:auto;scrollbar-width:none}
+#tabs .tab{flex:1 0 44px;text-align:left;font-size:16px}
 #main{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 18px;display:flex;flex-direction:column;gap:10px}
 .pane{flex:1;display:none;min-height:0}
 .pane.show{display:grid}
@@ -183,6 +184,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
       <button type="button" class="b mode" data-go="home">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>Mode
       </button>
+      <div id="tabs"></div>
     </nav>
     <main id="main">
       <div class="between" style="height:28px"><h1 id="c-title" style="font-size:22px">Cruise control</h1><div class="row" style="gap:16px"><div id="c-summary" style="font-size:14px;color:var(--soft)"></div><div class="live"><i></i><span></span></div></div></div>
@@ -299,7 +301,8 @@ h1{margin:0;font-family:var(--display);font-weight:600}
   const all = (sel) => Array.from(document.querySelectorAll(sel));
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const sign = (v) => v > 0 ? '+' + v : v < 0 ? '−' + (-v) : '0';
-  const text = (id, value) => { if ($(id).textContent !== String(value)) $(id).textContent = value; };
+  const put = (el, value) => { if (el.textContent !== String(value)) el.textContent = value; };
+  const text = (id, value) => put($(id), value);
   const num = (v) => Math.round(v).toLocaleString('en-US');
 
   // ATS uses miles and gallons. The telemetry is always km/h and litres.
@@ -308,6 +311,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
   const fuelIn = (liters) => num(liters * (tele && tele.ats ? 0.264172 : 1));
 
   const SPEED_MAX = 130, RPM_MAX = 2600;
+  const arc = (kmh) => clamp((kmh || 0) / SPEED_MAX, 0, 1);
   const ACC = ['Off', 'Near', 'Medium', 'Far'];
 
   let pages = [];
@@ -469,14 +473,14 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     pages.forEach((p) => p.buttons.forEach((b) => { buttons[b.id] = b; }));
     if (page >= pages.length) page = 0;
 
-    all('#rail .tab, .pane.tiles').forEach((el) => el.remove());
+    all('#tabs .tab, .pane.tiles').forEach((el) => el.remove());
     pages.forEach((p, i) => {
       const tab = document.createElement('button');
       tab.type = 'button';
       tab.className = 'b tab';
       tab.dataset.page = i;
       tab.textContent = p.title;
-      $('rail').appendChild(tab);
+      $('tabs').appendChild(tab);
       if (p.layout !== 'grid') return;
 
       const pane = document.createElement('div');
@@ -515,7 +519,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
 
   function showPage() {
     const p = pages[page];
-    all('#rail .tab').forEach((el) => {
+    all('#tabs .tab').forEach((el) => {
       const on = Number(el.dataset.page) === page;
       el.classList.toggle('on', on);
       el.setAttribute('aria-pressed', on);
@@ -534,7 +538,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
       : tele.paused ? ['Paused', 'Game paused', 'amber']
       : ['Live', 'Game connected', 'green'];
     all('.live').forEach((el) => {
-      el.lastElementChild.textContent = el.dataset.long ? s[1] : s[0];
+      put(el.lastElementChild, el.dataset.long ? s[1] : s[0]);
       el.firstElementChild.style.background = 'var(--' + s[2] + ')';
     });
     $('stage').classList.toggle('offline', !online());
@@ -550,35 +554,68 @@ h1{margin:0;font-family:var(--display);font-weight:600}
       }
       const value = b.value ? (tele ? num(tele[b.value]) : '--') : '';
       if (el.classList.contains('tile')) {
-        el.lastElementChild.textContent = value || (b.state ? (tele ? (isOn(b) ? 'ON' : 'OFF') : '--') : '');
+        put(el.lastElementChild, value || (b.state ? (tele ? (isOn(b) ? 'ON' : 'OFF') : '--') : ''));
       } else if (b.value) {
         el.dataset.value = value;
       }
     });
   }
 
-  function renderDash() {
+  // The needle and RPM glide to the newest telemetry on every frame the screen
+  // draws, instead of jumping each time some arrives.
+  const GLIDE_MS = 80;
+  const shown = { speed: 0, rpm: 0 };
+  let frame = 0, frameAt = 0;
+  function glide(now) {
+    frame = 0;
+    if (!tele || !$('v-dash').classList.contains('show')) return;
+    const step = 1 - Math.exp(-clamp(now - frameAt, 0, 100) / GLIDE_MS);
+    frameAt = now;
+    let moving = false;
+    [['speed', Math.abs(tele.speed_kmh), 0.05], ['rpm', tele.rpm, 1]].forEach(([key, target, close]) => {
+      const left = target - shown[key];
+      if (Math.abs(left) > close) moving = true;
+      shown[key] = Math.abs(left) > close ? shown[key] + left * step : target;
+    });
+    renderGauges();
+    if (moving) frame = requestAnimationFrame(glide);
+  }
+  function startGlide() {
+    if (!tele) shown.speed = shown.rpm = 0;
+    if (frame) return;
+    frameAt = performance.now();
+    frame = requestAnimationFrame(glide);
+  }
+
+  function renderGauges() {
     const t = tele || {};
-    const speed = speedIn(t.speed_kmh);
+    const speed = speedIn(shown.speed);
     const limit = speedIn(t.speed_limit_kmh);
-    const arc = (kmh) => clamp(Math.abs(kmh || 0) / SPEED_MAX, 0, 1);
     const over = limit > 0 && speed > limit;
     text('d-speed', tele ? speed : '--');
-    $('d-arc').setAttribute('stroke-dasharray', (556 * arc(t.speed_kmh)).toFixed(1) + ' 1000');
+    $('d-arc').setAttribute('stroke-dasharray', (556 * arc(shown.speed)).toFixed(1) + ' 1000');
     $('d-arc').setAttribute('stroke', over ? '#FF6B5E' : '#FFB224');
     $('d-arc').style.visibility = speed ? '' : 'hidden';
+    text('d-limit', !tele ? '--' : !limit ? 'No data' : over ? (speed - limit) + ' ' + speedUnit() + ' over' : 'Within limit');
+    $('d-limit').style.color = over ? '#FF8A80' : 'var(--soft)';
+    // Rounded to tens: the last digit would change too fast to read.
+    text('d-rpm', tele ? num(Math.round(shown.rpm / 10) * 10) : '--');
+    $('d-rpmbar').style.width = 100 * clamp(shown.rpm / RPM_MAX, 0, 1) + '%';
+  }
+
+  function renderDash() {
+    const t = tele || {};
+    renderGauges();
+    startGlide();
+    const limit = speedIn(t.speed_limit_kmh);
     const angle = (135 + 270 * arc(t.speed_limit_kmh)) * Math.PI / 180;
     $('d-mark').setAttribute('cx', 140 + 118 * Math.cos(angle));
     $('d-mark').setAttribute('cy', 140 + 118 * Math.sin(angle));
     $('d-mark').style.visibility = $('d-sign').style.visibility = limit ? '' : 'hidden';
     text('d-sign', limit);
     $('d-sign').setAttribute('aria-label', 'Speed limit ' + limit);
-    text('d-limit', !tele ? '--' : !limit ? 'No data' : over ? (speed - limit) + ' ' + speedUnit() + ' over' : 'Within limit');
-    $('d-limit').style.color = over ? '#FF8A80' : 'var(--soft)';
 
     text('d-gear', !tele ? '--' : t.gear > 0 ? t.gear : t.gear < 0 ? 'R' + (t.gear < -1 ? -t.gear : '') : 'N');
-    text('d-rpm', tele ? num(t.rpm) : '--');
-    $('d-rpmbar').style.width = 100 * clamp((t.rpm || 0) / RPM_MAX, 0, 1) + '%';
     text('d-cruise', t.cruise_kmh > 0 ? speedIn(t.cruise_kmh) : '--');
     text('d-fuel', tele ? fuelIn(t.fuel) : '--');
     text('d-fuelcap', tele ? fuelIn(t.fuel_capacity) : '--');
@@ -652,7 +689,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
       cruise: () => !tele ? '' : cruising ? 'Set ' + lastSet + ' ' + speedUnit() : 'Cruise off',
       brake: () => !tele ? '' : 'Retarder ' + t.retarder + '/' + t.retarder_steps + (t.engine_brake ? ' · engine brake on' : ''),
       suspension: () => 'Estimated from panel presses',
-      grid: () => tele ? p.buttons.filter(isOn).length + ' on' : ''
+      grid: () => tele && p.buttons.some((b) => b.state) ? p.buttons.filter(isOn).length + ' on' : ''
     }[p.layout]());
   }
 
@@ -660,7 +697,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     renderStatus();
     if (!pages.length) return;
     renderButtons();
-    all('.u-speed').forEach((el) => { el.textContent = speedUnit(); });
+    all('.u-speed').forEach((el) => put(el, speedUnit()));
     renderDash();
     renderControls();
   }
