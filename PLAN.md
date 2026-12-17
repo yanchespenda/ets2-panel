@@ -183,9 +183,13 @@ Sudah terbukti di Windows lewat CI, tanpa game (2026-12-17):
 
 Backend `direct` (uji ini dulu):
 
-- [ ] Baris `direct device ready` muncul di `game.log.txt`, bukan `registration failed`
-- [ ] Tombol dari HP langsung menggerakkan fungsi di game tanpa bind
-- [ ] Tiap tombol default menjalankan fungsi yang benar
+- [x] Baris `direct device ready` muncul di `game.log.txt`, bukan `registration failed`
+- [x] Tombol dari HP langsung menggerakkan fungsi di game tanpa bind
+- [x] Tiap tombol default pertama (36) bekerja, kecuali wiper yang tidak bisa mati
+- [ ] `Wipers off` dan `Wipers −` mematikan wiper
+- [ ] Tombol baru di tab Vehicle sampai HUD menjalankan fungsi yang benar
+- [ ] `setup` menerima telemetry dalam 3 x 10 detik setelah pindah ke game
+- [ ] Speedometer bergerak halus di HP
 - [ ] Profil lama tetap mendukungnya (SDK menyebut `controls.sii` yang baru)
 - [ ] Baris `pedals device ready` dan `trailer brake device ready` muncul
 - [ ] Slider rem trailer bertahap, bukan hanya nyala/mati (asumsi), dan tidak
@@ -195,8 +199,8 @@ Backend `direct` (uji ini dulu):
 
 Plugin dan backend SCS:
 
-- [ ] `ets2-panel setup` menemukan folder game dari Steam dan memasang DLL
-- [ ] Baris `[ets2-panel]` muncul di `Documents/Euro Truck Simulator 2/game.log.txt`
+- [x] `ets2-panel setup` menemukan folder game dari Steam dan memasang DLL
+- [x] Baris `[ets2-panel]` muncul di `Documents/Euro Truck Simulator 2/game.log.txt`
 - [ ] Device "ETS2 Panel" muncul di menu kontrol, `Button 01` bisa di-bind
 - [ ] Tombol dari HP menggerakkan fungsi di game, status di HP mengikuti
 - [ ] Input tetap diproses saat window game tidak fokus (catat hasilnya)
@@ -219,7 +223,7 @@ Backend vJoy:
 - [ ] Installer kandidat terpasang di Windows 10 dan 11
 - [ ] Tombol vJoy bisa di-bind dan sampai ke game
 - [ ] `vjoy setup` dijalankan sebagai user biasa: pertanyaan, UAC diterima dan ditolak
-- [ ] Device tanpa axis (hanya 64 tombol) dikenali ETS2
+- [ ] Device tanpa axis (hanya tombol) dikenali ETS2
 - [ ] Pesan yang benar saat device dipakai program lain
 
 Lain-lain:

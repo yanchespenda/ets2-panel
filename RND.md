@@ -55,8 +55,20 @@ Dari PoC di repo ini (`plugin/`), dijalankan dengan game tiruan
   `scs_input_init/shutdown`.
 - 25 channel telemetry terdaftar, JSON terkirim, konfigurasi truk
   (`retarder.steps`, `fuel.capacity`) terbaca.
-- Device "ETS2 Panel" terdaftar dengan 64 tombol. Paket tombol dari UDP sampai
+- Device "ETS2 Panel" terdaftar dengan 128 tombol. Paket tombol dari UDP sampai
   ke game sebagai event tekan/lepas. Paket tidak valid dibuang.
+
+Dari uji pertama di ETS2 asli (2026-12-17, Windows, backend `direct`, dilaporkan
+pemilik proyek):
+
+- DLL dimuat dan device `direct` serta rem trailer diterima game. Semua tombol yang
+  dicoba bekerja tanpa bind.
+- `wipers` hanya menaikkan langkah dan tidak kembali ke mati. Karena itu panel punya
+  tombol `wipers0` (mati) dan `wipersback` (turun selangkah). Keduanya belum dicoba di
+  game.
+- Pemeriksaan telemetry di `setup` gagal sekali walaupun plugin sudah dimuat.
+  Dugaannya (belum dibuktikan) game belum mengirim apa pun saat window-nya di
+  belakang, jadi `setup` sekarang menunggu 3 x 10 detik.
 
 ## Yang belum dibuktikan
 
@@ -64,8 +76,8 @@ Dari PoC di repo ini (`plugin/`), dijalankan dengan game tiruan
    plugin -> `fakegame` lolos di Windows. Belum pernah dijalankan di PC biasa.
    Nama DLL bukan `ets2_panel.dll` karena di MSVC file `.pdb`-nya akan bentrok
    dengan milik `ets2-panel.exe`.
-2. **Di game asli.** Apakah DLL dimuat, device muncul di menu kontrol, dan
-   tombol bisa di-bind. Cek `game.log.txt` untuk baris `[ets2-panel]`.
+2. **Di game asli.** Apakah device `scs` muncul di menu kontrol dan tombolnya bisa
+   di-bind.
 3. **Fokus window.** Apakah game tetap memproses device saat tidak fokus.
 4. **Backend keyboard.** Apakah ETS2 mengenali F13-F24. Kalau tidak, backend
    ini terbatas pada tombol keyboard yang masih kosong.
@@ -91,7 +103,13 @@ resmi, belum dicek di game). Nama yang dipakai tiap tombol ada di field
 - Suspensi: `frontsuspup/dwn`, `rearsuspup/dwn`, dan `suspreset`.
 - Jendela: buka dan tutup terpisah (`lwinopen`, `lwinclose`, ...).
 - Tidak terlihat kontrol untuk menyalakan/mematikan rem darurat otomatis.
-  `embrake` kemungkinan rem darurat itu sendiri, jadi tidak dipasang di panel.
+  `embrake` ("Emergency Brake" di menu) kemungkinan rem darurat itu sendiri, jadi
+  tombolnya hanya aktif selama ditahan.
+- Tab Vehicle sampai HUD mengikuti menu Keys & Buttons. Nama menu yang baru
+  (`cabinlight`, `winlshadeup/dwn`, `winrshadeup/dwn`, `entrdoors`, `parking_cams`)
+  berasal dari `controls.sii` versi terbaru yang ditemukan. Pasangan nama dan menu
+  untuk HUD (`advmouse` = Quick Info, `advetamode` = Navigation Destination Mode, dan
+  seterusnya) disimpulkan dari tombol bawaan dan urutannya.
 - Fungsi yang ekspresinya memuat `semantical.<nama>` bisa dijalankan langsung oleh
   device tipe `semantical`, tanpa bind. Ini tertulis di `scssdk_input_device.h`
   SDK resmi (1.14 dan 1.15), lengkap dengan contoh `input_semantical`. Daftar yang
@@ -113,7 +131,7 @@ Dari source dan release `BrunnerInnovation/vJoy` 2.2.2.0 (Windows 10/11):
 - Lokasi DLL: nilai `DllX64Location` di kunci uninstall
   `{8E31F76F-74C3-47F1-9550-E041EEDC5FBB}_is1`, biasanya `Program Files\vJoy\x64`.
 - `vJoyConfig.exe` adalah komponen opsional installer, butuh administrator, dan
-  `vJoyConfig 1 -f -b 64` mengganti seluruh device 1.
+  `vJoyConfig 1 -f -b 128` mengganti seluruh device 1.
 - Program yang membuka device belakangan membaca semua axis di tengah sampai ada
   laporan baru, jadi axis vJoy dikirim berkala walaupun nol.
 - Kalau server dimatikan paksa, vJoy menahan posisi axis terakhir. Tidak ada
