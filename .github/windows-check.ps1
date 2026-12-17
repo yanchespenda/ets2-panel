@@ -39,7 +39,7 @@ $game = Start-Process "$bin\eurotrucks2.exe" '-n 30 127.0.0.1' -PassThru -Window
 Start-Sleep 1
 foreach ($command in 'install', 'uninstall') {
     $output = & $panel plugin $command 2>&1 | Out-String
-    Check "refuses to $command while the game runs" ($LASTEXITCODE -ne 0 -and $output -match 'ETS2 is running') $output
+    Check "refuses to $command while the game runs" ($LASTEXITCODE -ne 0 -and $output -match 'Euro Truck Simulator 2 is running') $output
 }
 Stop-Process $game
 $game.WaitForExit()

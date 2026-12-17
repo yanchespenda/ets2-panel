@@ -181,6 +181,14 @@ Sudah terbukti di Windows lewat CI, tanpa game (2026-12-17):
 - [x] `vJoyConfig` mengubah device dari 8 ke 64 tombol, dan Windows melihat tombol
       yang ditekan dari panel lewat backend vJoy
 
+Backend `direct` (uji ini dulu):
+
+- [ ] Baris `direct device ready` muncul di `game.log.txt`, bukan `registration failed`
+- [ ] Tombol dari HP langsung menggerakkan fungsi di game tanpa bind
+- [ ] Tiap tombol default menjalankan fungsi yang benar
+- [ ] Profil lama tetap mendukungnya (SDK menyebut `controls.sii` yang baru)
+- [ ] Di ATS: plugin dimuat, panel menampilkan mph, dan tombol bekerja
+
 Plugin dan backend SCS:
 
 - [ ] `ets2-panel setup` menemukan folder game dari Steam dan memasang DLL
@@ -217,7 +225,7 @@ Lain-lain:
 - [ ] Buka panel dari HP sungguhan (Android dan iOS), termasuk saat layar terkunci
       dan Wi-Fi putus sambil menahan tombol
 - [ ] Tombol "tap" 80 ms terbaca oleh game
-- [ ] Nama di menu kontrol untuk tiap komentar "game:" di `panel.toml`
+- [ ] Nama di menu kontrol untuk tiap nilai `game` di `panel.toml`
 - [ ] Urutan `accmode` (asumsi: mati, dekat, sedang, jauh) dan suspensi bergerak
       per tekan atau selama ditahan (panel menghitung per tekan)
 - [ ] Menutup jendela console melepas tombol yang masih ditahan
@@ -225,21 +233,23 @@ Lain-lain:
 - [ ] Pesan error tetap terlihat saat `ets2-panel.exe` dibuka dengan klik dua kali
 - [ ] Langkah firewall di `README.md` benar
 
-**Selesai kalau:** satu sesi main penuh dengan panel, dengan backend SCS. Lalu
+**Selesai kalau:** satu sesi main penuh dengan panel, dengan backend `direct`. Lalu
 buat tag `v0.1.0`.
 
-**Kalau backend SCS gagal** (device tidak muncul atau tidak bisa di-bind):
-jadikan vJoy atau keyboard sebagai default, plugin hanya untuk telemetry.
+**Kalau `direct` gagal**, jadikan `scs` default. **Kalau `scs` juga gagal** (device
+tidak muncul atau tidak bisa di-bind): jadikan vJoy atau keyboard sebagai default, plugin hanya untuk telemetry.
 
 ## Ditunda
 
+- [x] Device tipe `semantical`: backend `direct`, sekarang menjadi default. Lolos
+      dengan fakegame, belum di game asli
+- [x] Dukungan ATS: deteksi Steam, plugin, `doctor`, dan panel dalam mil dan galon.
+      Lolos dengan fakegame, belum di game asli
+- Bind otomatis dengan mengedit `controls.sii`: dibatalkan, sudah tidak perlu
+  karena `direct` tidak memakai bind
 - Slider analog (axis `float` di Input API, axis vJoy)
-- Device tipe `semantical` (terhubung ke fungsi game tanpa bind manual)
-- App Android native
 - Editor layout di browser
-- Bind otomatis dengan mengedit `controls.sii` di profil game (dengan backup).
-  Format file dan lokasi profil Steam Cloud perlu diteliti dulu
-- Dukungan ATS (seharusnya sama, belum dicek)
+- App Android native
 
 ## Keputusan terbuka
 

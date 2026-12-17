@@ -11,7 +11,7 @@ SCS Input API) dan status truk dari telemetry.
 | Bahasa | Rust | Plugin game harus DLL native. Rust bisa bikin DLL itu dan server `.exe` dengan satu toolchain. Go bisa bikin DLL tapi membawa runtime + GC ke dalam proses game. C# butuh NativeAOT untuk export native. |
 | Telemetry | Plugin sendiri | Plugin tetap dibutuhkan untuk Input API, jadi telemetry sekalian di DLL yang sama. Tidak bergantung pada plugin pihak ketiga. |
 | IPC plugin <-> server | UDP localhost | Tanpa thread dan tanpa blocking di dalam proses game. Server belum jalan = paket hilang begitu saja. |
-| Backend default | SCS Input API | 64 tombol tanpa bentrok keybind dan tanpa driver. Keyboard dan vJoy jadi alternatif. |
+| Backend default | SCS Input API, device `semantical` (`direct`) | Langsung ke fungsi game: tanpa bind, tanpa driver. Device biasa (`scs`), keyboard, dan vJoy jadi alternatif. |
 
 ## Arsitektur
 
@@ -27,6 +27,8 @@ Protokol UDP:
 - Telemetry (plugin -> server, 10 Hz): satu objek JSON, `{"t":"tele","paused":false,"speed_kmh":...}`.
   Saat game ditutup: `{"t":"bye"}`.
 - Tombol (server -> plugin): 3 byte, `['B', index 0..63, 1=tekan / 0=lepas]`.
+- Fungsi (server -> plugin): `['F', 1=tekan / 0=lepas, nama...]`. Memakai nama,
+  supaya server dan DLL beda versi tidak salah menekan fungsi.
 
 ## Yang sudah dibuktikan
 
@@ -78,16 +80,18 @@ lampu, sein, wiper, diff lock, lift axle, BBM, tekanan udara.
 ## Nama kontrol di game
 
 Dari `controls.sii` milik pemain lain yang dibagikan di GitHub (bukan dokumentasi
-resmi, belum dicek di game). Nama yang dipakai tiap tombol ada di komentar
-"game:" di `panel.toml`.
+resmi, belum dicek di game). Nama yang dipakai tiap tombol ada di field
+`game` di `panel.toml`.
 
 - Cruise adaptif hanya punya satu kontrol, `accmode`. Tidak ada kontrol jarak.
 - Suspensi: `frontsuspup/dwn`, `rearsuspup/dwn`, dan `suspreset`.
 - Jendela: buka dan tutup terpisah (`lwinopen`, `lwinclose`, ...).
 - Tidak terlihat kontrol untuk menyalakan/mematikan rem darurat otomatis.
   `embrake` kemungkinan rem darurat itu sendiri, jadi tidak dipasang di panel.
-- Hampir semua fungsi punya masukan `semantical.<nama>`. Ini kemungkinan nama
-  input untuk device tipe `semantical`, yang bisa menghapus langkah bind manual.
+- Fungsi yang ekspresinya memuat `semantical.<nama>` bisa dijalankan langsung oleh
+  device tipe `semantical`, tanpa bind. Ini tertulis di `scssdk_input_device.h`
+  SDK resmi (1.14 dan 1.15), lengkap dengan contoh `input_semantical`. Daftar yang
+  didaftarkan plugin ada di `plugin/src/functions.rs`.
 
 Nilai `key` default di `panel.toml` adalah tombol yang paling sering muncul di
 sembilan profil semacam itu. Catatan: tombol `b` terikat ke `motorbrake`,

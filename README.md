@@ -1,39 +1,41 @@
 # ETS2 Panel
 
-Panel tombol dan speedometer untuk Euro Truck Simulator 2 di layar HP atau
-tablet. Buka lewat browser, tanpa memasang aplikasi di HP.
+Panel tombol dan speedometer untuk Euro Truck Simulator 2 dan American Truck
+Simulator di layar HP atau tablet. Buka lewat browser, tanpa memasang aplikasi di HP.
 
 - **Speedometer:** kecepatan, gigi, RPM, BBM, batas kecepatan, dan lampu indikator
 - **Tombol kontrol:** cruise control, retarder, engine brake, suspensi udara,
   lampu, dan lainnya. Tombol menyala mengikuti keadaan truk
 - **Bisa diatur:** tab, tombol, dan label ada di `panel.toml`
 
-> **Status:** masih pengembangan. Sudah diuji dengan game tiruan, belum di ETS2
+> **Status:** masih pengembangan. Sudah diuji dengan game tiruan, belum di game
 > asli. Lihat Fase 5 di [PLAN.md](PLAN.md).
 
 ## Instalasi
 
-Butuh Windows 10/11 64-bit dan ETS2. HP harus satu jaringan Wi-Fi dengan PC.
+Butuh Windows 10/11 64-bit dan ETS2 atau ATS. HP harus satu jaringan Wi-Fi dengan PC.
 
 1. Unduh zip dari [Releases](https://github.com/yanchespenda/ets2-panel/releases)
    dan ekstrak ke folder tetap, misalnya `C:\ets2-panel`. `unstable` adalah build
    terbaru dari `main`.
-2. Tutup ETS2, buka terminal di folder itu, lalu jalankan:
+2. Tutup game-nya, buka terminal di folder itu, lalu jalankan:
 
    ```
    .\ets2-panel.exe setup
    ```
 
-   Pilih cara mengirim tombol (lihat di bawah). Setup mencari folder ETS2 lewat
-   Steam dan memasang plugin.
+   Pilih cara mengirim tombol (lihat di bawah). Setup mencari folder game lewat
+   Steam dan memasang plugin, di ETS2 dan ATS kalau keduanya ada.
 3. Jalankan `ets2-panel.exe`. Scan QR code yang muncul, atau buka alamatnya di HP.
-4. Jalankan ETS2 dan [bind tombolnya](#bind-tombol).
+4. Jalankan game-nya. Dengan pilihan `direct`, tombol langsung bisa dipakai.
+   Pilihan lain perlu [bind](#bind-tombol) dulu.
 
 ## Cara mengirim tombol
 
 | `backend` | Kelebihan | Kekurangan |
 |---|---|---|
-| `scs` (disarankan) | Tidak bentrok dengan keyboard, tanpa driver | Tombol di-bind sendiri |
+| `direct` (disarankan) | Tanpa bind, tanpa driver, tidak bentrok dengan keyboard | Hanya fungsi yang didukung game |
+| `scs` | Bisa di-bind ke fungsi apa pun di game | Tombol di-bind sendiri |
 | `keyboard` | Sebagian tombol langsung jalan dengan tombol bawaan ETS2 | Tombol masuk ke jendela mana pun yang sedang aktif |
 | `vjoy` | Terlihat sebagai joystick biasa | Butuh driver pihak ketiga, tombol di-bind sendiri |
 
@@ -42,7 +44,7 @@ Untuk mengganti, jalankan `setup` lagi atau ubah `backend` di `panel.toml`.
 
 ## Bind tombol
 
-Untuk `scs` dan `vjoy`: buka menu kontrol di ETS2, pilih fungsinya, lalu tekan
+Tidak perlu untuk `direct`. Untuk `scs` dan `vjoy`: buka menu kontrol di game, pilih fungsinya, lalu tekan
 tombol di HP. Dengan `scs`, device-nya bernama "ETS2 Panel". Untuk `keyboard`,
 tombol yang kolom "Keyboard"-nya kosong perlu diisi dulu di `panel.toml`.
 
@@ -117,10 +119,13 @@ Mulai dengan `ets2-panel.exe doctor` saat game sedang jalan dan panel ditutup.
 **Panel menampilkan "Tanpa game"**
 
 - Pastikan plugin terpasang: `ets2-panel.exe plugin status`.
-- Cari baris `[ets2-panel]` di `Documents\Euro Truck Simulator 2\game.log.txt`.
+- Cari baris `[ets2-panel]` di `Documents\Euro Truck Simulator 2\game.log.txt`
+  (atau `American Truck Simulator`).
 
 **Tombol tidak berpengaruh di game**
 
+- `direct`: cari `direct device ready` di `game.log.txt`. Kalau yang muncul
+  `registration failed`, pakai `scs` dan bind tombolnya.
 - `scs` dan `vjoy`: pastikan tombolnya sudah di-bind.
 - `keyboard`: jendela ETS2 harus aktif. Kalau ETS2 jalan sebagai administrator,
   jalankan `ets2-panel.exe` sebagai administrator juga.
