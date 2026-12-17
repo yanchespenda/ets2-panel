@@ -5,6 +5,7 @@ members = ["plugin", "server"]
 # Must match the tag of a stable release: version 0.1.0 is tag v0.1.0.
 [workspace.package]
 version = "0.1.0"
+license = "MIT"
 
 [profile.release]
 opt-level = 2

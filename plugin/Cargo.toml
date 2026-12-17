@@ -1,6 +1,7 @@
 [package]
 name = "ets2-panel-plugin"
 version.workspace = true
+license.workspace = true
 edition = "2021"
 description = "ETS2/ATS plugin: telemetry out, virtual buttons in (SCS Telemetry + Input API)"
 

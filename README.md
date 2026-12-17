@@ -161,3 +161,7 @@ cargo test --workspace
 Arsitektur dan hasil riset ada di [RND.md](RND.md), rencana di [PLAN.md](PLAN.md).
 Setiap push ke `main` menghasilkan rilis `unstable`; tag `v*` menghasilkan rilis
 stabil. Versi di `Cargo.toml` harus sama dengan tag-nya.
+
+## Lisensi
+
+[MIT](LICENSE)
