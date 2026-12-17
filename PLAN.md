@@ -135,8 +135,8 @@ dan vJoy belum dianggap berfungsi sampai Fase 5.
 
 **Status:** lolos di Linux: unit test (parser tombol, alur `vjoy setup` dengan PC
 tiruan, `VJoy` terhadap DLL tiruan) dan `server/tests/e2e.rs` untuk ketiga
-backend. `cargo check` Windows bersih. `SendInput`, registry, unduhan, UAC, dan
-vJoy asli belum pernah dijalankan. CI hijau.
+backend. `cargo check` Windows bersih. `SendInput`, registry, unduhan, dan
+vJoy asli diuji belakangan di CI Windows (lihat Fase 5); dialog UAC belum.
 
 Perintahnya `ets2-panel vjoy setup` dan `vjoy status`. Setup bertanya sebelum
 memasang driver dan sebelum mengganti device yang sudah ada, karena
@@ -168,6 +168,19 @@ Dikerjakan dengan zip dari release `unstable`. Jangan buat tag stabil sebelum
 fase ini selesai. Setiap kegagalan dicatat di `RND.md`, diperbaiki di Linux,
 lalu diulang dengan build `unstable` berikutnya.
 
+Sudah terbukti di Windows lewat CI, tanpa game (2026-12-17):
+
+- [x] DLL bisa dimuat dan keempat entry point-nya ada
+- [x] Folder game ditemukan lewat registry dan library Steam tiruan
+- [x] Install/uninstall ditolak saat `eurotrucks2.exe` (program pengganti) jalan
+- [x] `doctor` benar saat fakegame mati dan saat jalan
+- [x] `SendInput` menekan dan melepas tombol; kode F1-F24, panah, dan tombol
+      khusus lain sama dengan pemetaan Windows
+- [x] Installer vJoy: checksum cocok, tanda tangan valid, terpasang tanpa restart
+      di Windows Server 2022 dan 2025
+- [x] `vJoyConfig` mengubah device dari 8 ke 64 tombol, dan Windows melihat tombol
+      yang ditekan dari panel lewat backend vJoy
+
 Plugin dan backend SCS:
 
 - [ ] `ets2-panel setup` menemukan folder game dari Steam dan memasang DLL
@@ -184,7 +197,7 @@ Backend keyboard:
 - [ ] Tombol huruf biasa sampai ke game
 - [ ] ETS2 mengenali F13-F24 atau tidak (catat tombol mana saja)
 - [ ] Nilai `key` default cocok dengan tombol bawaan ETS2 di profil baru
-- [ ] Kombinasi seperti `ctrl+k` terbaca, dan tombol panah tidak terbaca sebagai numpad
+- [ ] Kombinasi seperti `ctrl+k` terbaca oleh ETS2
 - [ ] Tombol tetap sampai kalau game dijalankan sebagai administrator (Windows
       bisa menolak `SendInput` dari program biasa)
 
@@ -192,18 +205,14 @@ Backend vJoy:
 
 - [ ] Deteksi benar saat vJoy belum ada dan saat sudah ada
 - [ ] Installer kandidat terpasang di Windows 10 dan 11
-- [ ] Jumlah tombol device teratur lewat `vJoyConfig.exe`
 - [ ] Tombol vJoy bisa di-bind dan sampai ke game
-- [ ] `vjoy setup`: unduhan, UAC diterima dan ditolak, dan apakah perlu restart
+- [ ] `vjoy setup` dijalankan sebagai user biasa: pertanyaan, UAC diterima dan ditolak
 - [ ] Device tanpa axis (hanya 64 tombol) dikenali ETS2
 - [ ] Pesan yang benar saat device dipakai program lain
 
 Lain-lain:
 
 - [ ] Dialog firewall Windows saat server pertama jalan, HP bisa tersambung
-- [ ] Install/uninstall ditolak saat game jalan: server mendeteksinya dengan
-      membuka `eurotrucks2.exe` untuk ditulis dan mengharapkan error 32
-      (sharing violation)
 - [ ] `doctor` menemukan `game.log.txt` saat folder Documents dipindah (OneDrive)
 - [ ] Buka panel dari HP sungguhan (Android dan iOS), termasuk saat layar terkunci
       dan Wi-Fi putus sambil menahan tombol

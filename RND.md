@@ -63,8 +63,8 @@ Dari PoC di repo ini (`plugin/`), dijalankan dengan game tiruan
 3. **Fokus window.** Apakah game tetap memproses device saat tidak fokus.
 4. **Backend keyboard.** Apakah ETS2 mengenali F13-F24. Kalau tidak, backend
    ini terbatas pada tombol keyboard yang masih kosong.
-5. **Backend vJoy.** Kodenya ada (`server/src/vjoy.rs`, `vjoy_setup.rs`), tapi baru
-   diuji dengan DLL tiruan.
+5. **Backend vJoy.** Terbukti di CI Windows sampai Windows melihat tombolnya
+   (`joyGetPosEx`). Yang belum: bind dan terbaca di ETS2.
 6. **TruckersMP.** Aturan untuk plugin DLL custom belum dicek.
 
 ## Batasan telemetry
@@ -100,8 +100,8 @@ Dari source dan release `BrunnerInnovation/vJoy` 2.2.2.0 (Windows 10/11):
 - `vJoySetup_v2.2.2.0_Win10_Win11.exe`, SHA-256
   `ef569a3105cd301b89580f18f60c66b339e95296acf2c0dfcaf4b4bbf8ab68fe`, dihitung
   sendiri karena release tidak mencantumkan checksum. Digest Authenticode di
-  dalamnya cocok dengan isi file, penanda tangan Brunner Elektronik AG. Validitas
-  rantai sertifikat belum dicek di Windows.
+  dalamnya cocok dengan isi file, penanda tangan Brunner Elektronik AG. Windows
+  menyatakan tanda tangannya valid.
 - Lokasi DLL: nilai `DllX64Location` di kunci uninstall
   `{8E31F76F-74C3-47F1-9550-E041EEDC5FBB}_is1`, biasanya `Program Files\vJoy\x64`.
 - `vJoyConfig.exe` adalah komponen opsional installer, butuh administrator, dan
