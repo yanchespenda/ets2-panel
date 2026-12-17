@@ -1,0 +1,246 @@
+//! Web server: the panel page, and a WebSocket carrying telemetry out and
+//! button presses in.
+
+use crate::config::{Button, Config, Mode, Page};
+use crate::input::{self, Presses};
+use axum::extract::ws::{Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
+use axum::extract::State;
+use axum::http::{header, HeaderMap, StatusCode};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::get;
+use axum::Router;
+use serde::{Deserialize, Serialize};
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::net::{TcpListener, UdpSocket};
+use tokio::sync::watch;
+
+/// Where the plugin sends telemetry datagrams.
+pub const TELEMETRY_ADDR: &str = "127.0.0.1:25801";
+/// How long a "tap" button stays down: long enough to span a few game frames.
+const TAP: Duration = Duration::from_millis(80);
+/// Both sides expect to hear from each other this often; a phone that drops off
+/// the Wi-Fi does not close its connection.
+const PING_INTERVAL: Duration = Duration::from_secs(1);
+const CLIENT_TIMEOUT: Duration = Duration::from_secs(4);
+
+struct App {
+    /// Latest telemetry datagram. Slow clients skip to the newest one.
+    telemetry: watch::Sender<Utf8Bytes>,
+    presses: Arc<Presses>,
+    pages: Vec<Page>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "t", rename_all = "lowercase")]
+enum ClientMessage {
+    Down { id: String },
+    Up { id: String },
+    Pong,
+}
+
+/// Sent besides the telemetry, which is forwarded as the plugin wrote it.
+#[derive(Serialize)]
+#[serde(tag = "t", rename_all = "lowercase")]
+enum ServerMessage<'a> {
+    Config { pages: &'a [Page] },
+    Ping,
+}
+
+pub async fn serve(config: Config) -> Result<(), String> {
+    let udp = UdpSocket::bind(TELEMETRY_ADDR)
+        .await
+        .map_err(|e| format!("cannot listen on {TELEMETRY_ADDR} (is ets2-panel already running?): {e}"))?;
+    let listener =
+        TcpListener::bind(config.listen).await.map_err(|e| format!("cannot listen on {}: {e}", config.listen))?;
+    let presses = Arc::new(Presses::new(input::open(&config)?));
+    if let Some(warning) = config.missing_fields() {
+        println!("Warning: {warning}");
+    }
+
+    let app = Arc::new(App {
+        telemetry: watch::Sender::new(Utf8Bytes::default()),
+        presses: presses.clone(),
+        pages: config.pages,
+    });
+    tokio::spawn(receive_telemetry(udp, app.clone()));
+
+    let port = config.listen.port();
+    if config.listen.ip().is_unspecified() {
+        println!("Panel on this PC:  http://localhost:{port}");
+        match lan_ip() {
+            Some(ip) => println!("Panel on a phone:  http://{ip}:{port}"),
+            None => println!("Could not find this PC's network address; is it connected to a network?"),
+        }
+    } else {
+        println!("Panel:  http://{}", config.listen);
+    }
+
+    let router = Router::new().route("/", get(page)).route("/ws", get(upgrade)).with_state(app);
+    let result = tokio::select! {
+        result = axum::serve(listener, router) => result.map_err(|e| e.to_string()),
+        () = closed_by_user() => Ok(()),
+    };
+    // The game would otherwise keep them pressed.
+    presses.release_all();
+    result
+}
+
+/// Ctrl+C, or on Windows also closing the console window.
+async fn closed_by_user() {
+    #[cfg(windows)]
+    if let Ok(mut window) = tokio::signal::windows::ctrl_close() {
+        tokio::select! {
+            _ = window.recv() => {}
+            _ = tokio::signal::ctrl_c() => {}
+        }
+        return;
+    }
+    let _ = tokio::signal::ctrl_c().await;
+}
+
+/// Address of the interface used for outgoing traffic. Connecting a UDP socket
+/// only picks a route; nothing is sent.
+fn lan_ip() -> Option<IpAddr> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("8.8.8.8:80").ok()?;
+    Some(socket.local_addr().ok()?.ip())
+}
+
+async fn receive_telemetry(udp: UdpSocket, app: Arc<App>) {
+    let mut buffer = [0u8; 4096];
+    loop {
+        match udp.recv(&mut buffer).await {
+            Ok(length) => {
+                if let Ok(text) = std::str::from_utf8(&buffer[..length]) {
+                    app.telemetry.send_replace(text.into());
+                }
+            }
+            Err(error) => eprintln!("telemetry: {error}"),
+        }
+    }
+}
+
+async fn page() -> Html<&'static str> {
+    Html(include_str!("page.html"))
+}
+
+async fn upgrade(State(app): State<Arc<App>>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {
+    if !same_origin(&headers) {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    ws.on_upgrade(move |socket| client(socket, app))
+}
+
+/// Browsers let any website open a WebSocket to this PC. Only accept our own
+/// page, so other sites cannot press buttons.
+fn same_origin(headers: &HeaderMap) -> bool {
+    let text = |name| headers.get(name).and_then(|v| v.to_str().ok());
+    match (text(header::ORIGIN), text(header::HOST)) {
+        (None, _) => true, // not a browser
+        (Some(origin), Some(host)) => origin.strip_prefix("http://") == Some(host),
+        _ => false,
+    }
+}
+
+async fn client(socket: WebSocket, app: Arc<App>) {
+    let mut held = Vec::new();
+    talk(socket, &app, &mut held).await;
+    for button in held {
+        app.presses.release(button);
+    }
+}
+
+/// Runs until the connection is closed or goes silent. `held` is what this
+/// client is still holding down.
+async fn talk<'a>(mut socket: WebSocket, app: &'a App, held: &mut Vec<&'a Button>) {
+    if send(&mut socket, &ServerMessage::Config { pages: &app.pages }).await.is_err() {
+        return;
+    }
+    let mut telemetry = app.telemetry.subscribe();
+    let mut ping = tokio::time::interval(PING_INTERVAL);
+    let mut last_heard = Instant::now();
+    loop {
+        tokio::select! {
+            changed = telemetry.changed() => {
+                let text = telemetry.borrow_and_update().clone();
+                if changed.is_err() || socket.send(Message::Text(text)).await.is_err() {
+                    return;
+                }
+            }
+            _ = ping.tick() => {
+                if last_heard.elapsed() > CLIENT_TIMEOUT || send(&mut socket, &ServerMessage::Ping).await.is_err() {
+                    return;
+                }
+            }
+            message = socket.recv() => {
+                last_heard = Instant::now();
+                match message {
+                    Some(Ok(Message::Text(text))) => handle(app, &text, held),
+                    Some(Ok(_)) => {}
+                    Some(Err(_)) | None => return,
+                }
+            }
+        }
+    }
+}
+
+async fn send(socket: &mut WebSocket, message: &ServerMessage<'_>) -> Result<(), axum::Error> {
+    let text = serde_json::to_string(message).map_err(axum::Error::new)?;
+    socket.send(Message::Text(text.into())).await
+}
+
+fn handle<'a>(app: &'a App, text: &str, held: &mut Vec<&'a Button>) {
+    let (id, pressed) = match serde_json::from_str(text) {
+        Ok(ClientMessage::Down { id }) => (id, true),
+        Ok(ClientMessage::Up { id }) => (id, false),
+        Ok(ClientMessage::Pong) => return,
+        Err(error) => return eprintln!("ignored a message from the panel: {error}"),
+    };
+    let Some(button) = app.pages.iter().flat_map(|p| &p.buttons).find(|b| b.id == id) else {
+        return eprintln!("ignored unknown button {id:?}");
+    };
+    let held_at = held.iter().position(|b| b.id == id);
+    match (button.mode, pressed, held_at) {
+        (Mode::Tap, true, _) => {
+            app.presses.press(button);
+            let (presses, button) = (app.presses.clone(), button.clone());
+            tokio::spawn(async move {
+                tokio::time::sleep(TAP).await;
+                presses.release(&button);
+            });
+        }
+        (Mode::Hold, true, None) => {
+            held.push(button);
+            app.presses.press(button);
+        }
+        (Mode::Hold, false, Some(at)) => {
+            held.remove(at);
+            app.presses.release(button);
+        }
+        _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(origin: Option<&str>) -> HeaderMap {
+        let mut headers = HeaderMap::new();
+        headers.insert(header::HOST, "192.168.1.5:25800".parse().unwrap());
+        if let Some(origin) = origin {
+            headers.insert(header::ORIGIN, origin.parse().unwrap());
+        }
+        headers
+    }
+
+    #[test]
+    fn only_our_own_page_may_connect() {
+        assert!(same_origin(&headers(None)));
+        assert!(same_origin(&headers(Some("http://192.168.1.5:25800"))));
+        assert!(!same_origin(&headers(Some("http://example.com"))));
+        assert!(!same_origin(&headers(Some("null"))));
+    }
+}

@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ETS2 Panel: desain web UI</title>
+<!-- Satu file, tanpa server. Font Saira/Inter diambil dari Google Fonts kalau ada
+     internet; tanpa internet, font sistem dipakai dan tata letak tetap sama. -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Saira:wght@500;600;700&display=swap">
+<style>
+:root{
+  --ground:#0A0D12; --panel:#131820; --well:#0F141B; --raised:#1B222D; --line:#2A3340;
+  --text:#E8EDF4; --soft:#B7C2D2; --muted:#93A0B4; --off:#7585A0;
+  --amber:#FFB224; --amber-bg:#3A2A08; --amber-text:#FFD27A;
+  --green:#4ADE80; --red:#FF6B5E; --red-bg:#3B1512; --red-text:#FFB4AC; --blue:#5AA9FF;
+  --display:"Saira","Bahnschrift","DIN Alternate",system-ui,sans-serif;
+  --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#05070A;color:var(--text);font-family:var(--body);display:flex;align-items:center;justify-content:center;overflow:hidden}
+/* Layar dirancang 844x390 (HP mendatar) lalu diskalakan agar pas di jendela. */
+#stage{width:844px;height:390px;background:var(--ground);position:relative;transform-origin:center;flex-shrink:0}
+.view{position:absolute;inset:0;display:none}
+.view.show{display:flex}
+h1{margin:0;font-family:var(--display);font-weight:600}
+.lbl{font-size:12px;font-weight:600;letter-spacing:.08em;color:var(--muted)}
+.num{font-family:var(--display);font-weight:700;line-height:1}
+.unit{font-size:12px;color:var(--muted);font-family:var(--body);font-weight:400}
+.b{font:600 15px var(--body);color:var(--text);background:var(--raised);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 12px;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;transition:background .12s,border-color .12s,transform .08s}
+.b:hover{border-color:#4A586B}
+.b:active{transform:scale(.97)}
+.b.on{background:var(--amber-bg);border-color:var(--amber);color:var(--amber-text)}
+.b.warn{background:var(--red-bg);border-color:var(--red);color:var(--red-text)}
+.b:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.big{font:700 26px var(--display)}
+.mode{display:flex;align-items:center;gap:6px;height:44px;font-size:14px;font-weight:500;color:var(--soft);background:transparent}
+.move{transition:transform .35s ease,left .35s ease,width .35s ease}
+.row{display:flex;align-items:center}
+.between{display:flex;justify-content:space-between;align-items:baseline}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bar{height:10px;background:var(--raised);border-radius:5px;overflow:hidden;display:flex}
+.bar>i{display:block;border-radius:5px}
+.chip{font:700 13px var(--display);letter-spacing:.06em;border:1.5px solid currentColor;border-radius:6px;padding:3px 7px;color:var(--off)}
+.tell{color:var(--off)}
+.live{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft)}
+.live i{width:8px;height:8px;border-radius:50%;background:var(--green)}
+
+/* Pilih mode */
+#v-home{flex-direction:column;gap:14px;padding:20px 24px}
+.card{display:flex;align-items:center;gap:18px;padding:18px 20px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:14px;color:var(--text);cursor:pointer;font-family:var(--body);transition:border-color .15s,background .15s}
+.card:hover{border-color:var(--amber);background:#182029}
+.card:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+.card b{display:block;font:600 24px var(--display);margin-bottom:6px}
+.card span{font-size:14px;line-height:1.45;color:var(--soft)}
+
+/* Speedometer */
+#v-dash{flex-direction:column;gap:8px;padding:14px 20px 16px}
+.dash{flex:1;display:grid;grid-template-columns:200px minmax(0,1fr) 200px;gap:16px;align-items:center}
+.col{display:flex;flex-direction:column;gap:14px}
+.sep{border-top:1px solid var(--line);padding-top:10px}
+
+/* Tombol kontrol */
+#v-ctrl{gap:12px;padding:12px}
+#rail{width:128px;flex-shrink:0;display:flex;flex-direction:column;gap:6px}
+#rail .tab{flex:1;text-align:left;font-size:16px}
+#main{flex:1;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 18px;display:flex;flex-direction:column;gap:10px}
+.pane{flex:1;display:none;min-height:0}
+.pane.show{display:grid}
+.well{background:var(--well);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.tile{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding:14px;text-align:left}
+.tile span{font-size:15px;line-height:1.25}
+.tile b{font:700 24px var(--display);line-height:1}
+@media (prefers-reduced-motion:reduce){.b,.move,.card{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage">
+
+  <!-- ============ Layar 1: pilih mode ============ -->
+  <section class="view show" id="v-home">
+    <div class="between" style="align-items:center">
+      <div class="num" style="font-size:18px;letter-spacing:.08em">ETS2 PANEL</div>
+      <div class="live" style="background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px 12px"><i></i>Game terhubung</div>
+    </div>
+    <h1 style="font-size:26px;line-height:1.2">Pakai layar ini sebagai apa?</h1>
+    <div style="flex:1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px">
+      <button type="button" class="card" data-go="dash">
+        <svg aria-hidden="true" width="132" height="120" viewBox="0 0 132 120" fill="none" style="flex-shrink:0">
+          <circle cx="66" cy="66" r="50" stroke="#2A3340" stroke-width="9" stroke-linecap="round" stroke-dasharray="235.6 400" transform="rotate(135 66 66)"/>
+          <circle cx="66" cy="66" r="50" stroke="#FFB224" stroke-width="9" stroke-linecap="round" stroke-dasharray="150 400" transform="rotate(135 66 66)"/>
+          <text x="66" y="76" text-anchor="middle" fill="#E8EDF4" font-family="Saira, Bahnschrift, sans-serif" font-weight="700" font-size="34">82</text>
+          <text x="66" y="94" text-anchor="middle" fill="#93A0B4" font-size="11">km/h</text>
+        </svg>
+        <div><b>Speedometer</b><span>Kecepatan, gigi, RPM, BBM, dan lampu indikator. Hanya menampilkan.</span></div>
+      </button>
+      <button type="button" class="card" data-go="ctrl">
+        <svg aria-hidden="true" width="132" height="120" viewBox="0 0 132 120" fill="none" style="flex-shrink:0">
+          <rect x="8" y="14" width="34" height="40" rx="7" fill="#3A2A08" stroke="#FFB224" stroke-width="2"/>
+          <rect x="49" y="14" width="34" height="40" rx="7" stroke="#2A3340" stroke-width="2"/>
+          <rect x="90" y="14" width="34" height="40" rx="7" stroke="#2A3340" stroke-width="2"/>
+          <rect x="8" y="64" width="34" height="40" rx="7" stroke="#2A3340" stroke-width="2"/>
+          <rect x="49" y="64" width="34" height="40" rx="7" fill="#3A2A08" stroke="#FFB224" stroke-width="2"/>
+          <rect x="90" y="64" width="34" height="40" rx="7" stroke="#2A3340" stroke-width="2"/>
+          <circle cx="25" cy="34" r="4" fill="#FFB224"/><circle cx="66" cy="84" r="4" fill="#FFB224"/>
+        </svg>
+        <div><b>Tombol kontrol</b><span>Cruise control, rem, suspensi udara, lampu. Dikelompokkan per fungsi.</span></div>
+      </button>
+    </div>
+    <div style="font-size:13px;color:var(--muted)">Mode bisa diganti kapan saja lewat tombol Mode di pojok layar.</div>
+  </section>
+
+  <!-- ============ Layar 2: speedometer ============ -->
+  <section class="view" id="v-dash">
+    <div class="between" style="align-items:center;height:44px">
+      <button type="button" class="b mode" data-go="home" style="background:var(--panel)">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>Mode
+      </button>
+      <div class="row" style="gap:18px">
+        <svg class="tell" role="img" aria-label="Sein kiri" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5l-7 7 7 7M4 12h16"/></svg>
+        <svg class="tell" style="color:var(--green)" role="img" aria-label="Lampu dekat menyala" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6a6 6 0 000 12c2 0 3-2.7 3-6s-1-6-3-6z"/><path d="M15 8l5 2M15 12l5 2M15 16l5 2"/></svg>
+        <svg class="tell" role="img" aria-label="Lampu jauh" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6a6 6 0 000 12c2 0 3-2.7 3-6s-1-6-3-6z"/><path d="M15 8h5M15 12h5M15 16h5"/></svg>
+        <svg class="tell" role="img" aria-label="Rem parkir" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><path d="M10 15.5v-7h2.5a2 2 0 010 4H10"/><path d="M3.5 7a10 10 0 000 10M20.5 7a10 10 0 010 10"/></svg>
+        <div class="chip" style="color:var(--amber)">RET 2</div>
+        <div class="chip" style="color:var(--green)">CC</div>
+        <div class="chip">DIFF</div>
+        <svg class="tell" role="img" aria-label="Sein kanan" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5l7 7-7 7M20 12H4"/></svg>
+      </div>
+      <div class="live" style="width:86px;justify-content:flex-end"><i></i>Live</div>
+    </div>
+    <div class="dash">
+      <div class="col">
+        <div class="between" style="background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px">
+          <div class="lbl">GIGI</div><div class="num" style="font-size:52px">11</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <div class="between"><div class="lbl">RPM</div><div class="num" style="font-size:20px;font-weight:600" id="d-rpm">1.240</div></div>
+          <div class="bar"><i id="d-rpmbar" style="width:48%;background:var(--text)"></i></div>
+          <div class="between" style="font-size:11px;color:var(--muted)"><span>0</span><span>1.300</span><span>2.600</span></div>
+        </div>
+        <div class="between sep"><div class="lbl">CRUISE SET</div><div class="num" style="font-size:20px;font-weight:600;color:var(--green)">80 <span class="unit">km/h</span></div></div>
+      </div>
+      <div style="position:relative;width:280px;height:250px;justify-self:center">
+        <svg aria-hidden="true" width="280" height="250" viewBox="0 0 280 250" fill="none">
+          <circle cx="140" cy="140" r="118" stroke="#1B222D" stroke-width="14" stroke-linecap="round" stroke-dasharray="556 1000" transform="rotate(135 140 140)"/>
+          <circle id="d-arc" cx="140" cy="140" r="118" stroke="#FFB224" stroke-width="14" stroke-linecap="round" stroke-dasharray="350.7 1000" transform="rotate(135 140 140)"/>
+          <circle cx="232.9" cy="67.2" r="6" fill="#0A0D12" stroke="#FF6B5E" stroke-width="3"/>
+        </svg>
+        <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:22px">
+          <div class="num" id="d-speed" style="font-size:104px;line-height:.9;letter-spacing:-.02em" aria-live="off">82</div>
+          <div style="font-size:14px;font-weight:500;color:var(--muted);margin-top:6px">km/h</div>
+        </div>
+      </div>
+      <div class="col">
+        <div class="row" style="gap:14px">
+          <div role="img" aria-label="Batas kecepatan 90" class="num" style="width:60px;height:60px;border-radius:50%;background:#fff;border:6px solid #D92D20;display:flex;align-items:center;justify-content:center;font-size:22px;color:#141414">90</div>
+          <div><div class="lbl">BATAS</div><div id="d-limit" style="font-size:13px;color:var(--soft);margin-top:2px">Di bawah batas</div></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <div class="between"><div class="lbl">BBM</div><div class="num" style="font-size:20px;font-weight:600">412 <span class="unit">/ 600 L</span></div></div>
+          <div class="bar"><i style="width:69%;background:var(--amber)"></i></div>
+        </div>
+        <div class="between sep"><div class="lbl">TEKANAN UDARA</div><div class="num" style="font-size:20px;font-weight:600">118 <span class="unit">psi</span></div></div>
+        <div class="between" style="align-items:center"><div class="lbl">RETARDER</div>
+          <div role="img" aria-label="Retarder level 2 dari 3" class="row" style="gap:5px">
+            <span style="width:22px;height:10px;border-radius:3px;background:var(--amber)"></span><span style="width:22px;height:10px;border-radius:3px;background:var(--amber)"></span><span style="width:22px;height:10px;border-radius:3px;background:var(--raised)"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ Layar 3: tombol kontrol ============ -->
+  <section class="view" id="v-ctrl">
+    <nav id="rail" aria-label="Grup kontrol">
+      <button type="button" class="b mode" data-go="home">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>Mode
+      </button>
+      <button type="button" class="b tab" data-tab="cruise">Cruise</button>
+      <button type="button" class="b tab" data-tab="brake">Rem</button>
+      <button type="button" class="b tab" data-tab="susp">Suspensi</button>
+      <button type="button" class="b tab" data-tab="lights">Lampu</button>
+      <button type="button" class="b tab" data-tab="more">Lainnya</button>
+    </nav>
+    <main id="main">
+      <div class="between" style="height:28px"><h1 id="c-title" style="font-size:22px">Cruise control</h1><div id="c-summary" style="font-size:14px;color:var(--soft)"></div></div>
+
+      <!-- Cruise -->
+      <div class="pane" id="p-cruise" style="grid-template-columns:290px minmax(0,1fr);gap:18px">
+        <div style="display:flex;flex-direction:column;justify-content:space-between;gap:10px">
+          <div class="lbl">KECEPATAN SET</div>
+          <div class="between" style="align-items:center">
+            <button type="button" class="b big" data-act="setDown" aria-label="Turunkan kecepatan set" style="width:68px;height:68px;font-size:34px">&minus;</button>
+            <div style="text-align:center"><div class="num" id="c-set" style="font-size:80px;line-height:.9">80</div><div class="unit" style="font-size:13px;margin-top:4px">km/h</div></div>
+            <button type="button" class="b big" data-act="setUp" aria-label="Naikkan kecepatan set" style="width:68px;height:68px;font-size:34px">+</button>
+          </div>
+          <div style="font-size:13px;color:var(--soft);text-align:center">Aktual 82 km/h &middot; batas 90 km/h</div>
+          <div class="grid3">
+            <button type="button" class="b" id="c-cc" data-act="toggleCc" style="height:54px">Cruise</button>
+            <button type="button" class="b" data-act="resume" style="height:54px">Resume</button>
+            <button type="button" class="b" id="c-acc" data-act="toggleAcc" style="height:54px">Adaptif</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div class="lbl">JARAK KE KENDARAAN DEPAN</div>
+          <div id="c-road" role="img" style="position:relative;flex:1;min-height:110px;background:var(--ground);border:1px solid var(--line);border-radius:10px;overflow:hidden">
+            <div style="position:absolute;left:0;right:0;top:50%;border-top:2px dashed var(--line)"></div>
+            <div style="position:absolute;left:14px;top:50%;margin-top:-20px;width:74px;height:40px;border:2px solid var(--amber);border-radius:6px;background:var(--amber-bg);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:var(--amber-text)">TRUK</div>
+            <div class="move" id="c-gapline" style="position:absolute;left:92px;top:50%;margin-top:-1px;height:2px;background:var(--green)"></div>
+            <div id="c-gapname" style="position:absolute;left:96px;top:50%;margin-top:-26px;font-size:12px;font-weight:600;color:var(--green)"></div>
+            <div class="move" id="c-car" style="position:absolute;top:50%;margin-top:-15px;width:46px;height:30px;border:2px solid var(--muted);border-radius:6px;background:var(--raised)"></div>
+          </div>
+          <div class="grid3">
+            <button type="button" class="b gap" data-gap="1" style="height:54px">Dekat</button>
+            <button type="button" class="b gap" data-gap="2" style="height:54px">Sedang</button>
+            <button type="button" class="b gap" data-gap="3" style="height:54px">Jauh</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Rem -->
+      <div class="pane" id="p-brake" style="grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
+        <div class="well">
+          <div class="lbl">RETARDER</div>
+          <div class="row" style="flex:1;justify-content:center;gap:18px">
+            <div aria-hidden="true" id="c-retpips" style="display:flex;flex-direction:column;gap:6px"></div>
+            <div class="num" style="font-size:56px"><span id="c-ret">1</span><span style="font-size:20px;color:var(--muted)">/3</span></div>
+          </div>
+          <div class="grid2">
+            <button type="button" class="b big" data-act="retDown" aria-label="Retarder turun" style="height:54px">&minus;</button>
+            <button type="button" class="b big" data-act="retUp" aria-label="Retarder naik" style="height:54px">+</button>
+          </div>
+        </div>
+        <div class="well">
+          <div class="lbl">ENGINE BRAKE</div>
+          <button type="button" class="b" id="c-eb" data-act="toggleEb" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px">
+            <span class="num" id="c-ebtext" style="font-size:40px">OFF</span><span style="font-size:13px;font-weight:500">Level <span id="c-eblvl">2</span> dari 3</span>
+          </button>
+          <div class="grid2">
+            <button type="button" class="b big" data-act="ebDown" aria-label="Engine brake turun" style="height:54px">&minus;</button>
+            <button type="button" class="b big" data-act="ebUp" aria-label="Engine brake naik" style="height:54px">+</button>
+          </div>
+        </div>
+        <div class="well">
+          <div class="lbl">REM PARKIR</div>
+          <button type="button" class="b" id="c-pb" data-act="togglePb" style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px">
+            <span class="num" id="c-pbtext" style="font-size:24px">LEPAS</span><span style="font-size:13px;font-weight:500">Ketuk untuk ganti</span>
+          </button>
+          <button type="button" class="b" style="height:54px">Rem trailer (tahan)</button>
+        </div>
+      </div>
+
+      <!-- Suspensi -->
+      <div class="pane" id="p-susp" style="grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:10px">
+        <div style="display:grid;grid-template-columns:112px minmax(0,1fr) 112px;gap:12px;align-items:center">
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <div class="between"><div class="lbl">DEPAN</div><div class="num" id="c-f" style="font-size:28px">0</div></div>
+            <button type="button" class="b" data-act="fUp" aria-label="Suspensi depan naik" style="height:58px"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>
+            <button type="button" class="b" data-act="fDown" aria-label="Suspensi depan turun" style="height:58px"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+          </div>
+          <svg id="c-truck" role="img" viewBox="0 0 320 130" width="100%" fill="none" style="display:block;overflow:visible">
+            <path d="M6 84H314" stroke="#2A3340" stroke-width="1.5" stroke-dasharray="4 5"/>
+            <path d="M0 119H320" stroke="#4A586B" stroke-width="2"/>
+            <g class="move" id="c-body" style="transform-box:fill-box;transform-origin:50% 100%">
+              <rect x="22" y="84" width="270" height="10" rx="3" fill="#1B222D" stroke="#B7C2D2" stroke-width="2"/>
+              <rect x="22" y="22" width="80" height="64" rx="8" fill="#1B222D" stroke="#B7C2D2" stroke-width="2"/>
+              <rect x="30" y="30" width="34" height="26" rx="4" fill="#0A0D12" stroke="#5AA9FF" stroke-width="2"/>
+              <path d="M22 68H102" stroke="#FFB224" stroke-width="3"/>
+              <rect x="124" y="92" width="52" height="14" rx="4" fill="#1B222D" stroke="#93A0B4" stroke-width="2"/>
+              <rect x="196" y="74" width="72" height="10" rx="3" fill="#1B222D" stroke="#93A0B4" stroke-width="2"/>
+              <path d="M110 86V40" stroke="#93A0B4" stroke-width="4" stroke-linecap="round"/>
+            </g>
+            <circle cx="62" cy="101" r="17" fill="#0A0D12" stroke="#B7C2D2" stroke-width="3"/><circle cx="62" cy="101" r="5" fill="#93A0B4"/>
+            <circle cx="212" cy="101" r="17" fill="#0A0D12" stroke="#B7C2D2" stroke-width="3"/><circle cx="212" cy="101" r="5" fill="#93A0B4"/>
+            <g class="move" id="c-axle"><circle id="c-axlering" cx="252" cy="101" r="17" fill="#0A0D12" stroke="#B7C2D2" stroke-width="3"/><circle cx="252" cy="101" r="5" fill="#93A0B4"/></g>
+          </svg>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <div class="between"><div class="lbl">BELAKANG</div><div class="num" id="c-r" style="font-size:28px">0</div></div>
+            <button type="button" class="b" data-act="rUp" aria-label="Suspensi belakang naik" style="height:58px"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button>
+            <button type="button" class="b" data-act="rDown" aria-label="Suspensi belakang turun" style="height:58px"><svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
+          </div>
+        </div>
+        <div class="grid3">
+          <button type="button" class="b" data-act="suspReset" style="height:50px">Reset tinggi</button>
+          <button type="button" class="b" id="c-axlebtn" data-act="toggleAxle" style="height:50px">Lift axle truk</button>
+          <button type="button" class="b" id="c-taxlebtn" data-act="toggleTaxle" style="height:50px">Lift axle trailer</button>
+        </div>
+      </div>
+
+      <!-- Lampu dan Lainnya: petak on/off, diisi dari daftar di skrip -->
+      <div class="pane" id="p-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:10px"></div>
+    </main>
+  </section>
+</div>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var all = function (sel) { return Array.prototype.slice.call(document.querySelectorAll(sel)); };
+  var clamp = function (v, lo, hi) { return Math.max(lo, Math.min(hi, v)); };
+  var sign = function (v) { return v > 0 ? '+' + v : v < 0 ? '\u2212' + (-v) : '0'; };
+
+  // Di aplikasi asli, nilai-nilai ini datang dari telemetry dan tiap aksi
+  // mengirim {"t":"down"|"up","id":...} lewat WebSocket. Di sini semuanya lokal.
+  var s = { tab: 'cruise', cc: true, set: 80, acc: true, gap: 2, ret: 1, eb: false, ebLvl: 2, pb: false,
+            f: 0, r: 0, axle: false, taxle: false, on: { low: true, engine: true, elec: true } };
+
+  var GAP = { 1: 'Dekat', 2: 'Sedang', 3: 'Jauh' };
+  var TITLES = { cruise: 'Cruise control', brake: 'Rem', susp: 'Suspensi udara', lights: 'Lampu', more: 'Lainnya' };
+  var TILES = {
+    lights: [['low', 'Lampu dekat'], ['park', 'Lampu parkir'], ['high', 'Lampu jauh'], ['beacon', 'Beacon'],
+             ['hazard', 'Hazard'], ['sl', 'Sein kiri'], ['sr', 'Sein kanan'], ['wiper', 'Wiper']],
+    more: [['engine', 'Mesin'], ['elec', 'Kelistrikan'], ['diff', 'Diff lock'], ['lane', 'Lane assist'],
+           ['ebs', 'Rem darurat otomatis'], ['winl', 'Jendela kiri'], ['winr', 'Jendela kanan'], ['mirror', 'Spion di layar']]
+  };
+
+  var actions = {
+    setUp: function () { s.set = clamp(s.set + 1, 30, 90); s.cc = true; },
+    setDown: function () { s.set = clamp(s.set - 1, 30, 90); s.cc = true; },
+    toggleCc: function () { s.cc = !s.cc; },
+    resume: function () { s.cc = true; },
+    toggleAcc: function () { s.acc = !s.acc; },
+    retUp: function () { s.ret = clamp(s.ret + 1, 0, 3); },
+    retDown: function () { s.ret = clamp(s.ret - 1, 0, 3); },
+    toggleEb: function () { s.eb = !s.eb; },
+    ebUp: function () { s.ebLvl = clamp(s.ebLvl + 1, 1, 3); },
+    ebDown: function () { s.ebLvl = clamp(s.ebLvl - 1, 1, 3); },
+    togglePb: function () { s.pb = !s.pb; },
+    fUp: function () { s.f = clamp(s.f + 1, -2, 2); },
+    fDown: function () { s.f = clamp(s.f - 1, -2, 2); },
+    rUp: function () { s.r = clamp(s.r + 1, -2, 2); },
+    rDown: function () { s.r = clamp(s.r - 1, -2, 2); },
+    suspReset: function () { s.f = 0; s.r = 0; },
+    toggleAxle: function () { s.axle = !s.axle; },
+    toggleTaxle: function () { s.taxle = !s.taxle; }
+  };
+
+  function setOn(el, on, cls) {
+    el.classList.toggle(cls || 'on', !!on);
+    el.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
+  function renderTiles() {
+    var pane = $('p-grid');
+    pane.textContent = '';
+    (TILES[s.tab] || []).forEach(function (def) {
+      var id = def[0], on = !!s.on[id];
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'b tile';
+      var label = document.createElement('span'); label.textContent = def[1];
+      var state = document.createElement('b'); state.textContent = on ? 'ON' : 'OFF';
+      btn.appendChild(label); btn.appendChild(state);
+      setOn(btn, on);
+      btn.addEventListener('click', function () { s.on[id] = !s.on[id]; render(); });
+      pane.appendChild(btn);
+    });
+  }
+
+  function render() {
+    all('#rail .tab').forEach(function (b) { setOn(b, b.dataset.tab === s.tab); });
+    var isGrid = s.tab === 'lights' || s.tab === 'more';
+    $('p-cruise').classList.toggle('show', s.tab === 'cruise');
+    $('p-brake').classList.toggle('show', s.tab === 'brake');
+    $('p-susp').classList.toggle('show', s.tab === 'susp');
+    $('p-grid').classList.toggle('show', isGrid);
+    $('c-title').textContent = TITLES[s.tab];
+
+    // Cruise
+    $('c-set').textContent = s.set;
+    $('c-set').style.color = s.cc ? 'var(--green)' : 'var(--muted)';
+    setOn($('c-cc'), s.cc);
+    setOn($('c-acc'), s.acc);
+    var gapPx = 30 + s.gap * 46;
+    $('c-gapline').style.width = gapPx + 'px';
+    $('c-car').style.left = (96 + gapPx) + 'px';
+    $('c-gapname').textContent = GAP[s.gap];
+    $('c-road').style.opacity = s.acc && s.cc ? 1 : 0.4;
+    $('c-road').setAttribute('aria-label', 'Jarak ke kendaraan depan: ' + GAP[s.gap]);
+    all('.gap').forEach(function (b) { setOn(b, Number(b.dataset.gap) === s.gap); });
+
+    // Rem
+    $('c-ret').textContent = s.ret;
+    var pips = $('c-retpips');
+    pips.textContent = '';
+    [3, 2, 1].forEach(function (n) {
+      var pip = document.createElement('span');
+      pip.style.cssText = 'display:block;width:64px;height:24px;border-radius:5px;background:' + (s.ret >= n ? 'var(--amber)' : 'var(--raised)');
+      pips.appendChild(pip);
+    });
+    setOn($('c-eb'), s.eb);
+    $('c-ebtext').textContent = s.eb ? 'ON' : 'OFF';
+    $('c-eblvl').textContent = s.ebLvl;
+    setOn($('c-pb'), s.pb, 'warn');
+    $('c-pbtext').textContent = s.pb ? 'TERPASANG' : 'LEPAS';
+
+    // Suspensi: badan truk naik/turun rata-rata kedua sisi, dan miring menurut selisihnya.
+    $('c-f').textContent = sign(s.f);
+    $('c-r').textContent = sign(s.r);
+    $('c-body').style.transform = 'translateY(' + (-(s.f + s.r) * 2.5) + 'px) rotate(' + ((s.f - s.r) * 1.4).toFixed(1) + 'deg)';
+    $('c-truck').setAttribute('aria-label', 'Truk dari samping. Suspensi depan ' + sign(s.f) + ', belakang ' + sign(s.r));
+    $('c-axle').style.transform = s.axle ? 'translateY(-9px)' : 'translateY(0)';
+    $('c-axlering').setAttribute('stroke', s.axle ? '#FFB224' : '#B7C2D2');
+    setOn($('c-axlebtn'), s.axle);
+    setOn($('c-taxlebtn'), s.taxle);
+
+    if (isGrid) renderTiles();
+    var onCount = (TILES[s.tab] || []).filter(function (d) { return s.on[d[0]]; }).length;
+    $('c-summary').textContent = {
+      cruise: s.cc ? 'Set ' + s.set + ' km/h' + (s.acc ? ' \u00b7 adaptif, jarak ' + GAP[s.gap].toLowerCase() : '') : 'Mati',
+      brake: 'Retarder ' + s.ret + '/3' + (s.eb ? ' \u00b7 engine brake aktif' : ''),
+      susp: 'Depan ' + sign(s.f) + ' \u00b7 belakang ' + sign(s.r),
+      lights: onCount + ' menyala',
+      more: onCount + ' aktif'
+    }[s.tab];
+  }
+
+  function show(view) {
+    all('.view').forEach(function (v) { v.classList.toggle('show', v.id === 'v-' + view); });
+  }
+
+  function setSpeed(speed) {
+    speed = clamp(Math.round(speed), 0, 130);
+    var over = speed > 90;
+    $('d-speed').textContent = speed;
+    $('d-arc').setAttribute('stroke-dasharray', (556 * speed / 130).toFixed(1) + ' 1000');
+    $('d-arc').setAttribute('stroke', over ? '#FF6B5E' : '#FFB224');
+    $('d-limit').textContent = over ? 'Lewat ' + (speed - 90) + ' km/h' : 'Di bawah batas';
+    $('d-limit').style.color = over ? '#FF8A80' : 'var(--soft)';
+    var rpm = 900 + speed * 4.2;
+    $('d-rpm').textContent = Math.round(rpm).toLocaleString('id-ID');
+    $('d-rpmbar').style.width = (rpm / 2600 * 100).toFixed(0) + '%';
+  }
+
+  document.addEventListener('click', function (event) {
+    var el = event.target.closest('[data-go],[data-tab],[data-act],[data-gap]');
+    if (!el) return;
+    if (el.dataset.go) { show(el.dataset.go); return; }
+    if (el.dataset.tab) s.tab = el.dataset.tab;
+    if (el.dataset.gap) { s.gap = Number(el.dataset.gap); s.acc = true; }
+    if (el.dataset.act && actions[el.dataset.act]) actions[el.dataset.act]();
+    render();
+  });
+
+  // Skala layar 844x390 agar pas di jendela mana pun.
+  function fit() {
+    var k = Math.min(window.innerWidth / 844, window.innerHeight / 390);
+    $('stage').style.transform = 'scale(' + k + ')';
+  }
+  window.addEventListener('resize', fit);
+  fit();
+  render();
+
+  // Demo: kecepatan naik-turun pelan supaya speedometer terlihat hidup.
+  // Dimatikan kalau perangkat meminta gerak dikurangi.
+  var calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var t0 = Date.now();
+  setInterval(function () {
+    if (calm.matches) { setSpeed(82); return; }
+    setSpeed(82 + 12 * Math.sin((Date.now() - t0) / 4000));
+  }, 250);
+})();
+</script>
+</body>
+</html>

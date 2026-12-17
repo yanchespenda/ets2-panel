@@ -1,0 +1,115 @@
+name: Build
+
+# main      -> rolling prerelease "unstable" (replaced on every push)
+# tag v*    -> stable release named after the tag
+# pull request -> build only, nothing published
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # "v0.1.0" for a tag build, "unstable" for everything else.
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'unstable' }}
+
+jobs:
+  build:
+    name: Build (Windows x64)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --no-self-update
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --release --workspace --locked
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+      # Runs the plugin against the fake game for two seconds: catches a
+      # plugin that fails to initialise or register its device.
+      - name: Smoke test plugin
+        run: cargo run --release --locked -p ets2-panel-plugin --example fakegame -- 2
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $name = "ets2-panel-$env:VERSION-windows-x64"
+          New-Item -ItemType Directory -Path "dist/$name" | Out-Null
+          Copy-Item "target/release/ets2_panel_plugin.dll" "dist/$name/"
+          # Optional files: present once the server crate and docs exist.
+          foreach ($file in "target/release/ets2-panel.exe", "panel.toml", "README.md", "LICENSE") {
+            if (Test-Path $file) { Copy-Item $file "dist/$name/" }
+          }
+          Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release-unstable:
+    name: Publish unstable
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-unstable
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+          path: dist
+
+      # Delete and recreate so the "unstable" tag always points at the commit
+      # the files were built from.
+      - name: Replace the unstable release
+        run: |
+          gh release delete unstable --cleanup-tag --yes || true
+          gh release create unstable dist/*.zip \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Unstable (main)" \
+            --notes "Automatic build of \`main\` at ${GITHUB_SHA::7}. Not tested in the game; use a tagged release for a stable version."
+
+  release-stable:
+    name: Publish stable
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: package
+          path: dist
+
+      # A tag with a suffix (v0.2.0-rc1) is published as a prerelease.
+      - name: Create the release
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --verify-tag \
+            --title "$GITHUB_REF_NAME" \
+            --generate-notes \
+            ${{ contains(github.ref_name, '-') && '--prerelease' || '--latest' }}

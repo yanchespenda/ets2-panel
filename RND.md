@@ -1,0 +1,134 @@
+# ETS2 Panel: catatan R&D
+
+Tujuan: panel tombol tambahan di HP (web) untuk ETS2/ATS, terhubung ke aplikasi
+di Windows, dengan tiga cara kirim input yang bisa dipilih (keyboard, vJoy,
+SCS Input API) dan status truk dari telemetry.
+
+## Keputusan
+
+| Hal | Pilihan | Alasan |
+|---|---|---|
+| Bahasa | Rust | Plugin game harus DLL native. Rust bisa bikin DLL itu dan server `.exe` dengan satu toolchain. Go bisa bikin DLL tapi membawa runtime + GC ke dalam proses game. C# butuh NativeAOT untuk export native. |
+| Telemetry | Plugin sendiri | Plugin tetap dibutuhkan untuk Input API, jadi telemetry sekalian di DLL yang sama. Tidak bergantung pada plugin pihak ketiga. |
+| IPC plugin <-> server | UDP localhost | Tanpa thread dan tanpa blocking di dalam proses game. Server belum jalan = paket hilang begitu saja. |
+| Backend default | SCS Input API | 64 tombol tanpa bentrok keybind dan tanpa driver. Keyboard dan vJoy jadi alternatif. |
+
+## Arsitektur
+
+```
+HP (browser) <--WebSocket--> server.exe <--UDP 25801 (telemetry JSON)-- plugin.dll (di dalam ETS2)
+                                  |------UDP 25802 (tombol)----------->
+                                  |-- SendInput (backend keyboard)
+                                  |-- vJoyInterface.dll (backend vJoy)
+```
+
+Protokol UDP:
+
+- Telemetry (plugin -> server, 10 Hz): satu objek JSON, `{"t":"tele","paused":false,"speed_kmh":...}`.
+  Saat game ditutup: `{"t":"bye"}`.
+- Tombol (server -> plugin): 3 byte, `['B', index 0..63, 1=tekan / 0=lepas]`.
+
+## Yang sudah dibuktikan
+
+Dari header resmi SCS SDK 1.14:
+
+- Input API 1.00: plugin mendaftarkan device di `scs_input_init`, maksimal 400
+  input per device, tipe nilai `bool` atau `float`.
+- Tipe device `generic` bisa di-bind lewat menu kontrol game. Tipe `semantical`
+  langsung terhubung ke fungsi game tanpa binding, tapi hanya untuk sebagian
+  fungsi dan tidak bisa diatur user.
+- Game memanggil callback input di main thread, berulang tiap frame sampai
+  plugin mengembalikan `not_found`. Callback harus cepat.
+- Layout struct di `plugin/src/sdk.rs` dicek saat compile terhadap ukuran
+  64-bit dari `scs_check_size` di header.
+
+Dari PoC di repo ini (`plugin/`), dijalankan dengan game tiruan
+(`plugin/examples/fakegame.rs`) di Linux:
+
+- Keempat entry point ter-export: `scs_telemetry_init/shutdown`,
+  `scs_input_init/shutdown`.
+- 25 channel telemetry terdaftar, JSON terkirim, konfigurasi truk
+  (`retarder.steps`, `fuel.capacity`) terbaca.
+- Device "ETS2 Panel" terdaftar dengan 64 tombol. Paket tombol dari UDP sampai
+  ke game sebagai event tekan/lepas. Paket tidak valid dibuang.
+
+## Yang belum dibuktikan
+
+1. **Build Windows.** Baru lolos `cargo check` untuk target Windows (gnu dan
+   msvc); belum pernah di-link atau dijalankan di Windows.
+   Kode plugin tidak memakai API khusus OS, jadi seharusnya
+   `cargo build --release` di Windows langsung menghasilkan `ets2_panel_plugin.dll`.
+   Namanya bukan `ets2_panel.dll` karena di MSVC file `.pdb`-nya akan bentrok
+   dengan milik `ets2-panel.exe`.
+2. **Di game asli.** Apakah DLL dimuat, device muncul di menu kontrol, dan
+   tombol bisa di-bind. Cek `game.log.txt` untuk baris `[ets2-panel]`.
+3. **Fokus window.** Apakah game tetap memproses device saat tidak fokus.
+4. **Backend keyboard.** Apakah ETS2 mengenali F13-F24. Kalau tidak, backend
+   ini terbatas pada tombol keyboard yang masih kosong.
+5. **Backend vJoy.** Kodenya ada (`server/src/vjoy.rs`, `vjoy_setup.rs`), tapi baru
+   diuji dengan DLL tiruan.
+6. **TruckersMP.** Aturan untuk plugin DLL custom belum dicek.
+
+## Batasan telemetry
+
+Tidak ada channel untuk tinggi suspensi udara, level engine brake (hanya
+on/off), dan jarak adaptive cruise control. Tombolnya tetap berfungsi, tapi
+panel tidak bisa menampilkan statusnya. Yang tersedia: kecepatan, RPM, gigi,
+kecepatan cruise control, level retarder, engine brake on/off, rem parkir,
+lampu, sein, wiper, diff lock, lift axle, BBM, tekanan udara.
+
+## Nama kontrol di game
+
+Dari `controls.sii` milik pemain lain yang dibagikan di GitHub (bukan dokumentasi
+resmi, belum dicek di game). Nama yang dipakai tiap tombol ada di komentar
+"game:" di `panel.toml`.
+
+- Cruise adaptif hanya punya satu kontrol, `accmode`. Tidak ada kontrol jarak.
+- Suspensi: `frontsuspup/dwn`, `rearsuspup/dwn`, dan `suspreset`.
+- Jendela: buka dan tutup terpisah (`lwinopen`, `lwinclose`, ...).
+- Tidak terlihat kontrol untuk menyalakan/mematikan rem darurat otomatis.
+  `embrake` kemungkinan rem darurat itu sendiri, jadi tidak dipasang di panel.
+- Hampir semua fungsi punya masukan `semantical.<nama>`. Ini kemungkinan nama
+  input untuk device tipe `semantical`, yang bisa menghapus langkah bind manual.
+
+Nilai `key` default di `panel.toml` adalah tombol yang paling sering muncul di
+sembilan profil semacam itu. Catatan: tombol `b` terikat ke `motorbrake`,
+sedangkan tombol panel "Engine brake" dimaksudkan untuk `engbraketog`.
+
+## vJoy
+
+Dari source dan release `BrunnerInnovation/vJoy` 2.2.2.0 (Windows 10/11):
+
+- `vJoySetup_v2.2.2.0_Win10_Win11.exe`, SHA-256
+  `ef569a3105cd301b89580f18f60c66b339e95296acf2c0dfcaf4b4bbf8ab68fe`, dihitung
+  sendiri karena release tidak mencantumkan checksum. Digest Authenticode di
+  dalamnya cocok dengan isi file, penanda tangan Brunner Elektronik AG. Validitas
+  rantai sertifikat belum dicek di Windows.
+- Lokasi DLL: nilai `DllX64Location` di kunci uninstall
+  `{8E31F76F-74C3-47F1-9550-E041EEDC5FBB}_is1`, biasanya `Program Files\vJoy\x64`.
+- `vJoyConfig.exe` adalah komponen opsional installer, butuh administrator, dan
+  `vJoyConfig 1 -f -b 64` mengganti seluruh device 1.
+- Satu device hanya bisa dipakai satu program, jadi nomornya diatur lewat
+  `vjoy_device`.
+
+## Protokol WebSocket
+
+- Server -> panel: `{"t":"config","pages":[...]}` saat tersambung, telemetry apa
+  adanya dari plugin, dan `{"t":"ping"}` tiap detik.
+- Panel -> server: `{"t":"down"|"up","id":"..."}` dan `{"t":"pong"}`.
+- Masing-masing sisi menganggap koneksi putus setelah 4 detik tanpa kabar.
+  Server lalu melepas tombol yang masih ditahan oleh panel itu.
+
+## Langkah berikutnya
+
+Lihat `PLAN.md`. Pengembangan di Linux; pengujian di game asli ada di Fase 5.
+
+## Menjalankan PoC
+
+```
+cargo build --release -p ets2-panel-plugin
+cargo run --release -p ets2-panel-plugin --example fakegame -- 30
+```
+
+Selama fakegame jalan, dengarkan UDP 25801 untuk telemetry dan kirim 3 byte ke
+UDP 25802 untuk menekan tombol.

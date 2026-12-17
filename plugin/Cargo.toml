@@ -1,0 +1,11 @@
+[package]
+name = "ets2-panel-plugin"
+version = "0.1.0"
+edition = "2021"
+description = "ETS2/ATS plugin: telemetry out, virtual buttons in (SCS Telemetry + Input API)"
+
+[lib]
+name = "ets2_panel_plugin"
+crate-type = ["cdylib", "rlib"]
+
+# No dependencies on purpose: this DLL runs inside the game process.

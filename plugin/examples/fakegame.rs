@@ -1,0 +1,235 @@
+//! Stand-in for the game, for testing without ETS2.
+//!
+//! Calls the plugin's entry points the way the game does, feeds it a moving
+//! truck, and prints every button event the plugin hands back.
+//!
+//!     cargo run -p ets2-panel-plugin --example fakegame -- 30
+//!
+//! The first argument is how many seconds to run; an optional second one is
+//! when to pause (for 3 seconds).
+
+use ets2_panel_plugin::sdk::*;
+use ets2_panel_plugin::{scs_input_init, scs_input_shutdown, scs_telemetry_init, scs_telemetry_shutdown};
+use std::ffi::{c_void, CStr, CString};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+struct ChannelSub {
+    name: String,
+    ty: scs_value_type_t,
+    callback: scs_telemetry_channel_callback_t,
+    context: usize,
+}
+
+static CHANNELS: Mutex<Vec<ChannelSub>> = Mutex::new(Vec::new());
+static EVENTS: Mutex<Vec<(scs_event_t, scs_telemetry_event_callback_t)>> = Mutex::new(Vec::new());
+static DEVICE: Mutex<Option<(scs_input_event_callback_t, Vec<String>)>> = Mutex::new(None);
+
+unsafe extern "system" fn log(level: i32, message: scs_string_t) {
+    println!("[game log {level}] {}", CStr::from_ptr(message).to_string_lossy());
+}
+
+unsafe extern "system" fn register_event(
+    event: scs_event_t,
+    callback: scs_telemetry_event_callback_t,
+    _context: scs_context_t,
+) -> scs_result_t {
+    EVENTS.lock().unwrap().push((event, callback));
+    SCS_RESULT_OK
+}
+
+unsafe extern "system" fn unregister_event(_event: scs_event_t) -> scs_result_t {
+    SCS_RESULT_OK
+}
+
+unsafe extern "system" fn register_channel(
+    name: scs_string_t,
+    _index: u32,
+    ty: scs_value_type_t,
+    _flags: u32,
+    callback: scs_telemetry_channel_callback_t,
+    context: scs_context_t,
+) -> scs_result_t {
+    CHANNELS.lock().unwrap().push(ChannelSub {
+        name: CStr::from_ptr(name).to_string_lossy().into_owned(),
+        ty,
+        callback,
+        context: context as usize,
+    });
+    SCS_RESULT_OK
+}
+
+unsafe extern "system" fn unregister_channel(_name: scs_string_t, _index: u32, _ty: scs_value_type_t) -> scs_result_t {
+    SCS_RESULT_OK
+}
+
+unsafe extern "system" fn register_device(device: *const scs_input_device_t) -> scs_result_t {
+    let device = &*device;
+    let inputs = std::slice::from_raw_parts(device.inputs, device.input_count as usize);
+    let names = inputs
+        .iter()
+        .map(|input| CStr::from_ptr(input.display_name).to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    println!(
+        "[game] device '{}' ({}) registered with {} inputs, first '{}', last '{}'",
+        CStr::from_ptr(device.display_name).to_string_lossy(),
+        CStr::from_ptr(device.name).to_string_lossy(),
+        names.len(),
+        names.first().map(String::as_str).unwrap_or("-"),
+        names.last().map(String::as_str).unwrap_or("-"),
+    );
+    *DEVICE.lock().unwrap() = Some((device.input_event_callback, names));
+    SCS_RESULT_OK
+}
+
+fn common() -> scs_sdk_init_params_v100_t {
+    scs_sdk_init_params_v100_t {
+        game_name: c"Fake Truck Simulator".as_ptr(),
+        game_id: c"eut2".as_ptr(),
+        game_version: (1 << 16) | 18,
+        _padding: 0,
+        log: Some(log),
+    }
+}
+
+fn fire(event: scs_event_t, info: *const c_void) {
+    for (registered, callback) in EVENTS.lock().unwrap().iter() {
+        if *registered == event {
+            unsafe { callback.unwrap()(event, info, std::ptr::null_mut()) };
+        }
+    }
+}
+
+fn value(ty: scs_value_type_t, number: f64) -> scs_value_t {
+    let mut data = scs_value_data_t { _raw: [0; 5] };
+    match ty {
+        SCS_VALUE_TYPE_BOOL => data.value_bool = (number != 0.0) as u8,
+        SCS_VALUE_TYPE_S32 => data.value_s32 = number as i32,
+        SCS_VALUE_TYPE_U32 => data.value_u32 = number as u32,
+        _ => data.value_float = number as f32,
+    }
+    scs_value_t { type_: ty, _padding: 0, data }
+}
+
+/// Button index -> on/off channel it toggles, as if bound like the default
+/// `panel.toml`. Retarder and cruise control are handled separately.
+const TOGGLES: &[(u32, &str)] = &[
+    (2, "truck.brake.motor"),
+    (10, "truck.brake.parking"),
+    (17, "truck.lift_axle"),
+    (18, "truck.trailer.lift_axle"),
+    (19, "truck.light.beam.low"),
+    (20, "truck.light.parking"),
+    (21, "truck.light.beam.high"),
+    (22, "truck.light.beacon"),
+    (23, "truck.hazard.warning"),
+    (24, "truck.lblinker"),
+    (25, "truck.rblinker"),
+    (26, "truck.wipers"),
+    (27, "truck.engine.enabled"),
+    (28, "truck.electric.enabled"),
+    (29, "truck.differential_lock"),
+];
+
+fn main() {
+    let mut args = std::env::args().skip(1).map(|s| s.parse().ok());
+    let seconds: u64 = args.next().flatten().unwrap_or(20);
+    let pause_at: Option<u64> = args.next().flatten();
+
+    let telemetry_params = scs_telemetry_init_params_v100_t {
+        common: common(),
+        register_for_event: Some(register_event),
+        unregister_from_event: Some(unregister_event),
+        register_for_channel: Some(register_channel),
+        unregister_from_channel: Some(unregister_channel),
+    };
+    let input_params = scs_input_init_params_v100_t { common: common(), register_device: Some(register_device) };
+    unsafe {
+        assert_eq!(scs_telemetry_init((1 << 16) | 1, &telemetry_params), SCS_RESULT_OK);
+        assert_eq!(scs_input_init(SCS_INPUT_VERSION_1_00, &input_params), SCS_RESULT_OK);
+    }
+
+    // Truck configuration: 3 retarder steps, 600 l tank.
+    let attributes = [
+        scs_named_value_t { name: c"retarder.steps".as_ptr(), index: u32::MAX, _padding: 0, value: value(SCS_VALUE_TYPE_U32, 3.0) },
+        scs_named_value_t { name: c"fuel.capacity".as_ptr(), index: u32::MAX, _padding: 0, value: value(SCS_VALUE_TYPE_FLOAT, 600.0) },
+        scs_named_value_t { name: std::ptr::null(), index: 0, _padding: 0, value: value(SCS_VALUE_TYPE_U32, 0.0) },
+    ];
+    let config = scs_telemetry_configuration_t { id: c"truck".as_ptr(), attributes: attributes.as_ptr() };
+    fire(SCS_TELEMETRY_EVENT_CONFIGURATION, &config as *const _ as *const c_void);
+    fire(SCS_TELEMETRY_EVENT_STARTED, std::ptr::null());
+
+    let start = Instant::now();
+    let mut retarder = 0u32;
+    let mut cruise = 80.0;
+    let mut cruise_on = true;
+    let mut on = vec!["truck.engine.enabled", "truck.electric.enabled", "truck.light.beam.low"];
+    let mut paused = false;
+    while start.elapsed() < Duration::from_secs(seconds) {
+        let t = start.elapsed().as_secs_f64();
+        let pause = pause_at.is_some_and(|at| (at..at + 3).contains(&start.elapsed().as_secs()));
+        if pause != paused {
+            paused = pause;
+            fire(if paused { SCS_TELEMETRY_EVENT_PAUSED } else { SCS_TELEMETRY_EVENT_STARTED }, std::ptr::null());
+        }
+        let speed = 22.0 + 6.0 * (t / 4.0).sin(); // m/s
+        for sub in CHANNELS.lock().unwrap().iter() {
+            let number = match sub.name.as_str() {
+                "truck.speed" => speed,
+                "truck.engine.rpm" => 1100.0 + 300.0 * (t / 2.0).sin(),
+                "truck.displayed.gear" => 11.0,
+                "truck.cruise_control" => if cruise_on { cruise / 3.6 } else { 0.0 },
+                "truck.navigation.speed.limit" => 90.0 / 3.6,
+                "truck.brake.retarder" => f64::from(retarder),
+                "truck.fuel.amount" => 420.0 - t,
+                "truck.brake.air.pressure" => 118.0,
+                name => f64::from(on.contains(&name)),
+            };
+            let v = value(sub.ty, number);
+            let name = CString::new(sub.name.as_str()).unwrap();
+            unsafe { sub.callback.unwrap()(name.as_ptr(), u32::MAX, &v, sub.context as scs_context_t) };
+        }
+        fire(SCS_TELEMETRY_EVENT_FRAME_END, std::ptr::null());
+
+        // Poll the input device the way the game does each frame.
+        if let Some((callback, names)) = DEVICE.lock().unwrap().as_ref() {
+            let mut flags = SCS_INPUT_EVENT_CALLBACK_FLAG_FIRST_IN_FRAME;
+            loop {
+                let mut event = scs_input_event_t { input_index: 0, value: scs_input_event_value_t { _sizing: [0.0; 6] } };
+                let result = unsafe { callback.unwrap()(&mut event, flags, std::ptr::null_mut()) };
+                flags = 0;
+                if result != SCS_RESULT_OK {
+                    break;
+                }
+                let pressed = unsafe { event.value.value_bool } != 0;
+                let name = names.get(event.input_index as usize).map(String::as_str).unwrap_or("?");
+                println!("[game] {name} {}", if pressed { "DOWN" } else { "up" });
+                if pressed {
+                    match event.input_index {
+                        0 => retarder = (retarder + 1).min(3),
+                        1 => retarder = retarder.saturating_sub(1),
+                        3 => cruise_on = !cruise_on,
+                        4 => cruise += 1.0,
+                        5 => cruise -= 1.0,
+                        6 => cruise_on = true,
+                        index => {
+                            if let Some((_, channel)) = TOGGLES.iter().find(|(i, _)| *i == index) {
+                                match on.iter().position(|c| c == channel) {
+                                    Some(at) => drop(on.remove(at)),
+                                    None => on.push(channel),
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        std::thread::sleep(Duration::from_millis(16));
+    }
+
+    unsafe {
+        scs_input_shutdown();
+        scs_telemetry_shutdown();
+    }
+    println!("[game] shut down");
+}

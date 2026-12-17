@@ -1,0 +1,277 @@
+# Pengaturan ETS2 Panel. Jalankan ulang ets2-panel setelah mengubah file ini.
+
+# Alamat yang didengarkan. 0.0.0.0 = bisa dibuka dari perangkat lain di jaringan.
+listen = "0.0.0.0:25800"
+
+# Cara mengirim tombol ke game:
+#   "scs"       lewat plugin di dalam game, memakai "button". Paling disarankan.
+#   "keyboard"  menekan tombol keyboard, memakai "key". Tanpa pemasangan, tapi
+#               tombol masuk ke jendela mana pun yang sedang aktif.
+#   "vjoy"      lewat joystick virtual vJoy, memakai "button". Siapkan dulu dengan
+#               "ets2-panel vjoy setup".
+# Status di panel (kecepatan, lampu, ...) selalu berasal dari plugin.
+backend = "scs"
+
+# Nomor device vJoy, 1-16. Ganti kalau device 1 sudah dipakai program lain.
+vjoy_device = 1
+
+# Tiap [[page]] adalah satu tab di layar tombol kontrol.
+#   title   nama tab
+#   layout  "grid" untuk petak tombol bebas. "cruise", "brake", dan "suspension"
+#           punya tampilan khusus dan hanya menerima id yang dipakai di bawah;
+#           tombol yang dihapus dari daftar tidak ditampilkan.
+#
+# Tiap [[page.button]]:
+#   id      nama unik
+#   label   teks di tombol
+#   button  nomor tombol di game, 1-64 (5 = "Button 05" di menu kontrol)
+#   key     tombol keyboard: "k", "F13", "numpad1", "space", atau kombinasi seperti
+#           "ctrl+k". Isinya di bawah adalah tombol bawaan ETS2; yang tidak punya
+#           tombol bawaan perlu diisi dan di-bind sendiri.
+#   mode    "tap" (tekan sebentar, default) atau "hold" (ditekan selama ditahan)
+#   state   opsional: data telemetry yang membuat tombol menyala
+#   value   opsional: data telemetry yang ditampilkan sebagai angka
+#
+# Komentar "game:" adalah nama fungsi di controls.sii yang dimaksudkan untuk
+# tombol itu. Bind sendiri lewat menu kontrol game.
+
+[[page]]
+title = "Cruise"
+layout = "cruise"
+
+[[page.button]] # game: cruiectrl
+id = "cruise"
+label = "Cruise"
+button = 4
+key = "c"
+state = "cruise_kmh"
+
+[[page.button]] # game: cruiectrlinc
+id = "cruise_up"
+label = "Cruise +"
+button = 5
+
+[[page.button]] # game: cruiectrldec
+id = "cruise_down"
+label = "Cruise −"
+button = 6
+
+[[page.button]] # game: cruiectrlres
+id = "cruise_resume"
+label = "Resume"
+button = 7
+
+[[page.button]] # game: accmode
+id = "acc_mode"
+label = "Ganti mode"
+button = 8
+
+[[page]]
+title = "Rem"
+layout = "brake"
+
+[[page.button]] # game: retarderup
+id = "retarder_up"
+label = "Retarder +"
+button = 1
+key = ";"
+
+[[page.button]] # game: retarderdown
+id = "retarder_down"
+label = "Retarder −"
+button = 2
+key = "'"
+
+[[page.button]] # game: engbraketog
+id = "engine_brake"
+label = "Engine brake"
+button = 3
+key = "b"
+state = "engine_brake"
+
+[[page.button]] # game: engbrakeup
+id = "engine_brake_up"
+label = "Engine brake +"
+button = 9
+
+[[page.button]] # game: engbrakedwn
+id = "engine_brake_down"
+label = "Engine brake −"
+button = 10
+
+[[page.button]] # game: parkingbrake
+id = "parking_brake"
+label = "Rem parkir"
+button = 11
+key = "space"
+state = "parking_brake"
+
+[[page.button]] # game: trailerbrake
+id = "trailer_brake"
+label = "Rem trailer (tahan)"
+button = 12
+mode = "hold"
+
+[[page]]
+title = "Suspensi"
+layout = "suspension"
+
+[[page.button]] # game: frontsuspup
+id = "front_up"
+label = "Depan naik"
+button = 13
+mode = "hold"
+
+[[page.button]] # game: frontsuspdwn
+id = "front_down"
+label = "Depan turun"
+button = 14
+mode = "hold"
+
+[[page.button]] # game: rearsuspup
+id = "rear_up"
+label = "Belakang naik"
+button = 15
+mode = "hold"
+
+[[page.button]] # game: rearsuspdwn
+id = "rear_down"
+label = "Belakang turun"
+button = 16
+mode = "hold"
+
+[[page.button]] # game: suspreset
+id = "suspension_reset"
+label = "Reset tinggi"
+button = 17
+
+[[page.button]] # game: liftaxle
+id = "lift_axle"
+label = "Lift axle truk"
+button = 18
+key = "u"
+state = "lift_axle"
+
+[[page.button]] # game: liftaxlet
+id = "trailer_lift_axle"
+label = "Lift axle trailer"
+button = 19
+state = "trailer_lift_axle"
+
+[[page]]
+title = "Lampu"
+layout = "grid"
+
+[[page.button]] # game: light
+id = "low_beam"
+label = "Lampu dekat"
+button = 20
+key = "l"
+state = "low_beam"
+
+[[page.button]] # game: lightpark
+id = "parking_lights"
+label = "Lampu parkir"
+button = 21
+state = "parking_lights"
+
+[[page.button]] # game: hblight
+id = "high_beam"
+label = "Lampu jauh"
+button = 22
+key = "k"
+state = "high_beam"
+
+[[page.button]] # game: beacon
+id = "beacon"
+label = "Beacon"
+button = 23
+key = "o"
+state = "beacon"
+
+[[page.button]] # game: flasher4way
+id = "hazard"
+label = "Hazard"
+button = 24
+key = "f"
+state = "hazard"
+
+[[page.button]] # game: lblinker
+id = "blinker_l"
+label = "Sein kiri"
+button = 25
+key = "["
+state = "blinker_l"
+
+[[page.button]] # game: rblinker
+id = "blinker_r"
+label = "Sein kanan"
+button = 26
+key = "]"
+state = "blinker_r"
+
+[[page.button]] # game: wipers
+id = "wipers"
+label = "Wiper"
+button = 27
+key = "p"
+state = "wipers"
+
+[[page]]
+title = "Lainnya"
+layout = "grid"
+
+[[page.button]] # game: engine
+id = "engine"
+label = "Mesin"
+button = 28
+key = "e"
+state = "engine_on"
+
+[[page.button]] # game: engineelect
+id = "electric"
+label = "Kelistrikan"
+button = 29
+state = "electric_on"
+
+[[page.button]] # game: diflock
+id = "diff_lock"
+label = "Diff lock"
+button = 30
+key = "v"
+state = "diff_lock"
+
+[[page.button]] # game: laneassist
+id = "lane_assist"
+label = "Lane assist"
+button = 31
+
+[[page.button]] # game: lwinopen
+id = "window_l_open"
+label = "Buka jendela kiri"
+button = 32
+mode = "hold"
+
+[[page.button]] # game: lwinclose
+id = "window_l_close"
+label = "Tutup jendela kiri"
+button = 33
+mode = "hold"
+
+[[page.button]] # game: rwinopen
+id = "window_r_open"
+label = "Buka jendela kanan"
+button = 34
+mode = "hold"
+
+[[page.button]] # game: rwinclose
+id = "window_r_close"
+label = "Tutup jendela kanan"
+button = 35
+mode = "hold"
+
+[[page.button]] # game: showmirrors
+id = "mirrors"
+label = "Spion di layar"
+button = 36
+key = "f2"

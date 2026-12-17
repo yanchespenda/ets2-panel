@@ -1,0 +1,22 @@
+"libraryfolders"
+{
+	"0"
+	{
+		"path"		"C:\\Program Files (x86)\\Steam"
+		"label"		""
+		"contentid"		"1234567890123456789"
+		"apps"
+		{
+			"228980"		"388118433"
+		}
+	}
+	"1"
+	{
+		"path"		"D:\\Game \"Lama\"\\Steam"
+		"label"		"path"
+		"apps"
+		{
+			"227300"		"26410000000"
+		}
+	}
+}
