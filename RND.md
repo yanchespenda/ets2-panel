@@ -54,11 +54,9 @@ Dari PoC di repo ini (`plugin/`), dijalankan dengan game tiruan
 
 ## Yang belum dibuktikan
 
-1. **Build Windows.** Baru lolos `cargo check` untuk target Windows (gnu dan
-   msvc); belum pernah di-link atau dijalankan di Windows.
-   Kode plugin tidak memakai API khusus OS, jadi seharusnya
-   `cargo build --release` di Windows langsung menghasilkan `ets2_panel_plugin.dll`.
-   Namanya bukan `ets2_panel.dll` karena di MSVC file `.pdb`-nya akan bentrok
+1. **Build Windows.** Terbukti di CI: build MSVC, semua tes, dan alur panel ->
+   plugin -> `fakegame` lolos di Windows. Belum pernah dijalankan di PC biasa.
+   Nama DLL bukan `ets2_panel.dll` karena di MSVC file `.pdb`-nya akan bentrok
    dengan milik `ets2-panel.exe`.
 2. **Di game asli.** Apakah DLL dimuat, device muncul di menu kontrol, dan
    tombol bisa di-bind. Cek `game.log.txt` untuk baris `[ets2-panel]`.

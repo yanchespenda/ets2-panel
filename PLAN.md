@@ -76,8 +76,7 @@ lolos uji terhadap folder game tiruan (`--game-dir` ke direktori sementara); CI
 hijau.
 
 **Status:** lolos di Linux (unit test, `server/tests/e2e.rs`, dan Chromium dengan
-input sentuh). `cargo check` untuk Windows bersih. CI belum pernah jalan karena
-repo belum ada di GitHub, jadi syarat "CI hijau" belum terpenuhi.
+input sentuh) dan di CI Windows.
 
 ## Fase 2: panel yang layak dipakai
 
@@ -137,7 +136,7 @@ dan vJoy belum dianggap berfungsi sampai Fase 5.
 **Status:** lolos di Linux: unit test (parser tombol, alur `vjoy setup` dengan PC
 tiruan, `VJoy` terhadap DLL tiruan) dan `server/tests/e2e.rs` untuk ketiga
 backend. `cargo check` Windows bersih. `SendInput`, registry, unduhan, UAC, dan
-vJoy asli belum pernah dijalankan. CI belum pernah jalan.
+vJoy asli belum pernah dijalankan. CI hijau.
 
 Perintahnya `ets2-panel vjoy setup` dan `vjoy status`. Setup bertanya sebelum
 memasang driver dan sebelum mengganti device yang sudah ada, karena
@@ -160,7 +159,8 @@ dan README; wizard lolos uji di Linux terhadap folder game tiruan.
 
 **Status:** wizard dan uninstall lolos di Linux terhadap folder game tiruan
 (`server/tests/setup.rs`), QR code terbaca saat didekode. Wizard dengan vJoy belum
-pernah dijalankan di Windows.
+pernah dijalankan di Windows. CI hijau, dan zip `unstable` berisi `.exe`, DLL,
+`panel.toml`, dan README.
 
 ## Fase 5: uji di Windows dengan game asli
 
