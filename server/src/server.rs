@@ -9,7 +9,9 @@ use axum::http::{header, HeaderMap, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
+use qrcode::render::unicode::Dense1x2;
 use serde::{Deserialize, Serialize};
+use std::io::IsTerminal;
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -70,7 +72,13 @@ pub async fn serve(config: Config) -> Result<(), String> {
     if config.listen.ip().is_unspecified() {
         println!("Panel on this PC:  http://localhost:{port}");
         match lan_ip() {
-            Some(ip) => println!("Panel on a phone:  http://{ip}:{port}"),
+            Some(ip) => {
+                let url = format!("http://{ip}:{port}");
+                println!("Panel on a phone:  {url}");
+                if std::io::stdout().is_terminal() {
+                    println!("\n{}", qr_code(&url)?);
+                }
+            }
             None => println!("Could not find this PC's network address; is it connected to a network?"),
         }
     } else {
@@ -98,6 +106,12 @@ async fn closed_by_user() {
         return;
     }
     let _ = tokio::signal::ctrl_c().await;
+}
+
+/// Drawn with light blocks, for the usual dark terminal background.
+fn qr_code(url: &str) -> Result<String, String> {
+    let code = qrcode::QrCode::new(url).map_err(|e| e.to_string())?;
+    Ok(code.render::<Dense1x2>().dark_color(Dense1x2::Light).light_color(Dense1x2::Dark).build())
 }
 
 /// Address of the interface used for outgoing traffic. Connecting a UDP socket

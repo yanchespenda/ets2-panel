@@ -33,7 +33,6 @@ pub fn run(device: u32) -> Result<(), String> {
         return Err("setup asks questions, so it has to run in a terminal".into());
     }
     println!("{}", setup(&mut Windows, device)?);
-    println!("Set backend = \"vjoy\" in panel.toml to use it.");
     Ok(())
 }
 

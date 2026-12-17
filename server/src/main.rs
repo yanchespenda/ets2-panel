@@ -5,15 +5,19 @@ mod input;
 mod keyboard;
 mod plugin;
 mod server;
+mod setup;
 mod vjoy;
 mod vjoy_setup;
 
+use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 const USAGE: &str = "\
 Usage:
   ets2-panel                      start the panel server
+  ets2-panel setup                choose how buttons reach the game and install what is needed
+  ets2-panel uninstall            remove what setup put in the game folder
   ets2-panel plugin install       copy the plugin into the game folder
   ets2-panel plugin uninstall     remove it
   ets2-panel plugin status        show whether it is installed
@@ -21,7 +25,7 @@ Usage:
   ets2-panel vjoy status          show whether vJoy can be used
   ets2-panel doctor               check the connection to the game
 
-Options for plugin and doctor:
+Options for setup, uninstall, plugin and doctor:
   --game-dir <folder>             use this ETS2 folder instead of looking for it";
 
 fn main() -> ExitCode {
@@ -30,6 +34,11 @@ fn main() -> ExitCode {
         Ok(false) => ExitCode::FAILURE,
         Err(error) => {
             eprintln!("Error: {error}");
+            // Started by double-click, the window would close before this can be read.
+            if cfg!(windows) && std::env::args().len() == 1 && std::io::stdin().is_terminal() {
+                eprintln!("Press Enter to close.");
+                let _ = std::io::stdin().read_line(&mut String::new());
+            }
             ExitCode::FAILURE
         }
     }
@@ -59,7 +68,12 @@ fn run(mut args: Vec<String>) -> Result<bool, String> {
         ["plugin", command @ ("install" | "uninstall" | "status")] => {
             plugin_command(command, game_dir, &config, &source)?;
         }
-        ["vjoy", "setup"] if game_dir.is_none() => vjoy_setup::run(config::load(&config)?.vjoy_device)?,
+        ["setup"] => setup::run(game_dir, &config, &source)?,
+        ["uninstall"] => setup::uninstall(game_dir, &config)?,
+        ["vjoy", "setup"] if game_dir.is_none() => {
+            vjoy_setup::run(config::load(&config)?.vjoy_device)?;
+            println!("Set backend = \"vjoy\" in panel.toml to use it.");
+        }
         ["vjoy", "status"] if game_dir.is_none() => vjoy_setup::status(config::load(&config)?.vjoy_device)?,
         ["doctor"] => return Ok(doctor::run(game_dir, &config, &source)),
         ["help" | "--help" | "-h"] => println!("{USAGE}"),

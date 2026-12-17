@@ -7,6 +7,7 @@ use std::fs;
 use std::io;
 use std::net::SocketAddr;
 use std::path::Path;
+use toml_edit::DocumentMut;
 
 /// Written when there is no config yet.
 pub const DEFAULT: &str = include_str!("../../panel.toml");
@@ -137,6 +138,23 @@ impl Layout {
             ]),
         }
     }
+}
+
+/// The config as an editable document; the default one if there is no file yet.
+pub fn document(path: &Path) -> Result<DocumentMut, String> {
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => DEFAULT.into(),
+        Err(error) => return Err(format!("cannot read {}: {error}", path.display())),
+    };
+    text.parse().map_err(|e| format!("{} is not valid: {e}", path.display()))
+}
+
+/// Changes one setting and keeps the rest of the file, comments included.
+pub fn set(path: &Path, key: &str, value: &str) -> Result<(), String> {
+    let mut document = document(path)?;
+    document[key] = toml_edit::value(value);
+    fs::write(path, document.to_string()).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
 /// Reads the config, creating the default one if there is none.

@@ -1,9 +1,9 @@
 //! Finding the game folder.
 
+use crate::config;
 use std::fs;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
-use toml_edit::DocumentMut;
 
 const ETS2_APP_ID: &str = "227300";
 const ETS2_EXE: &str = "bin/win_x64/eurotrucks2.exe";
@@ -59,28 +59,13 @@ pub fn find_or_ask(game_dir: Option<&Path>, config: &Path) -> Result<Game, Strin
     // "Copy as path" in Explorer adds quotes.
     let dir = line.trim().trim_matches('"');
     let game = Game::at(dir).ok_or_else(|| format!("{ETS2_EXE} was not found in {dir}"))?;
-    save_dir(config, dir)?;
+    config::set(config, "game_dir", dir)?;
     println!("Saved to {}", config.display());
     Ok(game)
 }
 
-fn read_config(config: &Path) -> Result<DocumentMut, String> {
-    let text = match fs::read_to_string(config) {
-        Ok(text) => text,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => crate::config::DEFAULT.into(),
-        Err(error) => return Err(format!("cannot read {}: {error}", config.display())),
-    };
-    text.parse().map_err(|e| format!("{} is not valid: {e}", config.display()))
-}
-
 fn saved_dir(config: &Path) -> Result<Option<String>, String> {
-    Ok(read_config(config)?.get("game_dir").and_then(|v| v.as_str()).map(String::from))
-}
-
-fn save_dir(config: &Path, dir: &str) -> Result<(), String> {
-    let mut document = read_config(config)?;
-    document["game_dir"] = toml_edit::value(dir);
-    fs::write(config, document.to_string()).map_err(|e| format!("cannot write {}: {e}", config.display()))
+    Ok(config::document(config)?.get("game_dir").and_then(|v| v.as_str()).map(String::from))
 }
 
 #[cfg(windows)]
@@ -189,7 +174,7 @@ pub mod tests {
         fs::write(&config, "# my comment\nother = 1\n").unwrap();
         let dir = temp.path().join("game");
         fake_game(&dir);
-        save_dir(&config, dir.to_str().unwrap()).unwrap();
+        config::set(&config, "game_dir", dir.to_str().unwrap()).unwrap();
 
         assert_eq!(find(None, &config).unwrap().unwrap().dir(), dir);
         assert!(fs::read_to_string(&config).unwrap().starts_with("# my comment\nother = 1\n"));
@@ -199,9 +184,9 @@ pub mod tests {
     fn saving_the_folder_first_still_gives_a_complete_config() {
         let temp = tempfile::tempdir().unwrap();
         let config = temp.path().join("panel.toml");
-        save_dir(&config, r"D:\Games\ETS 2").unwrap();
+        config::set(&config, "game_dir", r"D:\Games\ETS 2").unwrap();
         assert_eq!(saved_dir(&config).unwrap().unwrap(), r"D:\Games\ETS 2");
-        assert!(!crate::config::load(&config).unwrap().pages.is_empty());
+        assert!(!config::load(&config).unwrap().pages.is_empty());
     }
 
     #[test]
