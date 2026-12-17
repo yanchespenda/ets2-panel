@@ -6,7 +6,8 @@
 //!     cargo run -p ets2-panel-plugin --example fakegame -- 30
 //!
 //! The first argument is how many seconds to run; an optional second one is
-//! when to pause (for 3 seconds).
+//! when to pause (for 3 seconds). Add `ats` at the end to be American Truck
+//! Simulator.
 
 use ets2_panel_plugin::sdk::*;
 use ets2_panel_plugin::{scs_input_init, scs_input_shutdown, scs_telemetry_init, scs_telemetry_shutdown};
@@ -23,7 +24,8 @@ struct ChannelSub {
 
 static CHANNELS: Mutex<Vec<ChannelSub>> = Mutex::new(Vec::new());
 static EVENTS: Mutex<Vec<(scs_event_t, scs_telemetry_event_callback_t)>> = Mutex::new(Vec::new());
-static DEVICE: Mutex<Option<(scs_input_event_callback_t, Vec<String>)>> = Mutex::new(None);
+/// Callback, context and input names of each registered device.
+static DEVICES: Mutex<Vec<(scs_input_event_callback_t, usize, Vec<String>)>> = Mutex::new(Vec::new());
 
 unsafe extern "system" fn log(level: i32, message: scs_string_t) {
     println!("[game log {level}] {}", CStr::from_ptr(message).to_string_lossy());
@@ -78,14 +80,14 @@ unsafe extern "system" fn register_device(device: *const scs_input_device_t) -> 
         names.first().map(String::as_str).unwrap_or("-"),
         names.last().map(String::as_str).unwrap_or("-"),
     );
-    *DEVICE.lock().unwrap() = Some((device.input_event_callback, names));
+    DEVICES.lock().unwrap().push((device.input_event_callback, device.callback_context as usize, names));
     SCS_RESULT_OK
 }
 
 fn common() -> scs_sdk_init_params_v100_t {
     scs_sdk_init_params_v100_t {
         game_name: c"Fake Truck Simulator".as_ptr(),
-        game_id: c"eut2".as_ptr(),
+        game_id: if std::env::args().any(|a| a == "ats") { c"ats".as_ptr() } else { c"eut2".as_ptr() },
         game_version: (1 << 16) | 18,
         _padding: 0,
         log: Some(log),
@@ -111,24 +113,25 @@ fn value(ty: scs_value_type_t, number: f64) -> scs_value_t {
     scs_value_t { type_: ty, _padding: 0, data }
 }
 
-/// Button index -> on/off channel it toggles, as if bound like the default
-/// `panel.toml`. Retarder and cruise control are handled separately.
-const TOGGLES: &[(u32, &str)] = &[
-    (2, "truck.brake.motor"),
-    (10, "truck.brake.parking"),
-    (17, "truck.lift_axle"),
-    (18, "truck.trailer.lift_axle"),
-    (19, "truck.light.beam.low"),
-    (20, "truck.light.parking"),
-    (21, "truck.light.beam.high"),
-    (22, "truck.light.beacon"),
-    (23, "truck.hazard.warning"),
-    (24, "truck.lblinker"),
-    (25, "truck.rblinker"),
-    (26, "truck.wipers"),
-    (27, "truck.engine.enabled"),
-    (28, "truck.electric.enabled"),
-    (29, "truck.differential_lock"),
+/// Button name or game function -> on/off channel it toggles. The buttons are
+/// "bound" like the default `panel.toml` suggests. Retarder and cruise control
+/// are handled separately.
+const TOGGLES: &[(&str, &str, &str)] = &[
+    ("Button 03", "engbraketog", "truck.brake.motor"),
+    ("Button 11", "parkingbrake", "truck.brake.parking"),
+    ("Button 18", "liftaxle", "truck.lift_axle"),
+    ("Button 19", "liftaxlet", "truck.trailer.lift_axle"),
+    ("Button 20", "light", "truck.light.beam.low"),
+    ("Button 21", "lightpark", "truck.light.parking"),
+    ("Button 22", "hblight", "truck.light.beam.high"),
+    ("Button 23", "beacon", "truck.light.beacon"),
+    ("Button 24", "flasher4way", "truck.hazard.warning"),
+    ("Button 25", "lblinker", "truck.lblinker"),
+    ("Button 26", "rblinker", "truck.rblinker"),
+    ("Button 27", "wipers", "truck.wipers"),
+    ("Button 28", "engine", "truck.engine.enabled"),
+    ("Button 29", "engineelect", "truck.electric.enabled"),
+    ("Button 30", "diflock", "truck.differential_lock"),
 ];
 
 fn main() {
@@ -191,12 +194,12 @@ fn main() {
         }
         fire(SCS_TELEMETRY_EVENT_FRAME_END, std::ptr::null());
 
-        // Poll the input device the way the game does each frame.
-        if let Some((callback, names)) = DEVICE.lock().unwrap().as_ref() {
+        // Poll the input devices the way the game does each frame.
+        for (callback, context, names) in DEVICES.lock().unwrap().iter() {
             let mut flags = SCS_INPUT_EVENT_CALLBACK_FLAG_FIRST_IN_FRAME;
             loop {
                 let mut event = scs_input_event_t { input_index: 0, value: scs_input_event_value_t { _sizing: [0.0; 6] } };
-                let result = unsafe { callback.unwrap()(&mut event, flags, std::ptr::null_mut()) };
+                let result = unsafe { callback.unwrap()(&mut event, flags, *context as scs_context_t) };
                 flags = 0;
                 if result != SCS_RESULT_OK {
                     break;
@@ -205,15 +208,15 @@ fn main() {
                 let name = names.get(event.input_index as usize).map(String::as_str).unwrap_or("?");
                 println!("[game] {name} {}", if pressed { "DOWN" } else { "up" });
                 if pressed {
-                    match event.input_index {
-                        0 => retarder = (retarder + 1).min(3),
-                        1 => retarder = retarder.saturating_sub(1),
-                        3 => cruise_on = !cruise_on,
-                        4 => cruise += 1.0,
-                        5 => cruise -= 1.0,
-                        6 => cruise_on = true,
-                        index => {
-                            if let Some((_, channel)) = TOGGLES.iter().find(|(i, _)| *i == index) {
+                    match name {
+                        "Button 01" | "retarderup" => retarder = (retarder + 1).min(3),
+                        "Button 02" | "retarderdown" => retarder = retarder.saturating_sub(1),
+                        "Button 04" | "cruiectrl" => cruise_on = !cruise_on,
+                        "Button 05" | "cruiectrlinc" => cruise += 1.0,
+                        "Button 06" | "cruiectrldec" => cruise -= 1.0,
+                        "Button 07" | "cruiectrlres" => cruise_on = true,
+                        name => {
+                            if let Some((.., channel)) = TOGGLES.iter().find(|(b, f, _)| *b == name || *f == name) {
                                 match on.iter().position(|c| c == channel) {
                                     Some(at) => drop(on.remove(at)),
                                     None => on.push(channel),

@@ -37,6 +37,7 @@ pub const SCS_TELEMETRY_CHANNEL_FLAG_NONE: u32 = 0;
 
 pub const SCS_INPUT_VERSION_1_00: u32 = 1 << 16;
 pub const SCS_INPUT_DEVICE_TYPE_GENERIC: u32 = 1;
+pub const SCS_INPUT_DEVICE_TYPE_SEMANTICAL: u32 = 2;
 pub const SCS_INPUT_EVENT_CALLBACK_FLAG_FIRST_IN_FRAME: u32 = 1;
 
 pub type scs_log_t = Option<unsafe extern "system" fn(i32, scs_string_t)>;

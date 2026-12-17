@@ -64,19 +64,33 @@ async fn receive(ws: &mut Socket, what: &str, wanted: impl Fn(&Value) -> bool) -
     timeout(Duration::from_secs(8), search).await.unwrap_or_else(|_| panic!("never received {what}"))
 }
 
+/// Nothing is bound: the game runs the functions named in the config.
 #[tokio::test]
 async fn panel_to_game_and_back() {
+    panel_and_game("direct").await;
+}
+
+/// The same with the numbered buttons.
+#[tokio::test]
+async fn bound_buttons_reach_the_game() {
+    panel_and_game("scs").await;
+}
+
+async fn panel_and_game(backend: &str) {
     let _ports = PORTS.lock().await;
-    // Run a copy, so the test gets a fresh default panel.toml.
+    let direct = backend == "direct";
+    // Run a copy, so the test has its own panel.toml.
     let temp = tempfile::tempdir().unwrap();
     let exe = temp.path().join("ets2-panel.exe");
     std::fs::copy(env!("CARGO_BIN_EXE_ets2-panel"), &exe).unwrap();
+    let config = include_str!("../../panel.toml").replace("backend = \"direct\"", &format!("backend = \"{backend}\""));
+    std::fs::write(temp.path().join("panel.toml"), config).unwrap();
     let (_server, server) = start(&mut Command::new(&exe));
     wait_for(&server, "http://localhost:25800");
     let (_game, game) = start(
         Command::new(env!("CARGO")).args(["run", "--locked", "-p", "ets2-panel-plugin", "--example", "fakegame", "--", "60"]),
     );
-    wait_for(&game, "input device ready");
+    wait_for(&game, "direct device ready");
 
     let connect = || async { connect_async("ws://127.0.0.1:25800/ws").await.unwrap().0 };
     let mut ws = connect().await;
@@ -95,6 +109,7 @@ async fn panel_to_game_and_back() {
         let id = button["id"].as_str().unwrap();
         let number = button["button"].as_integer().unwrap();
         let state = button.get("state").map(|s| s.as_str().unwrap().to_owned());
+        let function = button["game"].as_str().unwrap();
         let on = |m: &Value, key: &str| match &m[key] {
             Value::Bool(on) => *on,
             Value::Number(n) => n.as_f64() != Some(0.0),
@@ -105,11 +120,11 @@ async fn panel_to_game_and_back() {
             None => false,
         };
         send(&mut ws, "down", id).await;
-        wait_for(&game, &format!("Button {number:02} DOWN"));
+        wait_for(&game, &format!("{} DOWN", if direct { function.into() } else { format!("Button {number:02}") }));
         if button.get("mode").is_some_and(|m| m.as_str() == Some("hold")) {
             send(&mut ws, "up", id).await;
         }
-        wait_for(&game, &format!("Button {number:02} up"));
+        wait_for(&game, &format!("{} up", if direct { function.into() } else { format!("Button {number:02}") }));
         if let Some(key) = &state {
             receive(&mut ws, &format!("{key} changing"), |m| m["t"] == "tele" && on(m, key) != before).await;
         }
@@ -118,19 +133,22 @@ async fn panel_to_game_and_back() {
     let sent = config["pages"].as_array().unwrap().iter().map(|p| p["buttons"].as_array().unwrap().len()).sum::<usize>();
     assert_eq!(tested, sent);
 
+    let held = if direct { "trailerbrake" } else { "Button 12" };
+    let (held_down, held_up) = (format!("{held} DOWN"), format!("{held} up"));
+
     // A button held when the connection closes is released.
     send(&mut ws, "down", "trailer_brake").await;
-    wait_for(&game, "Button 12 DOWN");
+    wait_for(&game, &held_down);
     drop(ws);
-    wait_for(&game, "Button 12 up");
+    wait_for(&game, &held_up);
 
     // The same when the phone goes silent without closing the connection.
     let mut ws = connect().await;
     send(&mut ws, "down", "trailer_brake").await;
-    wait_for(&game, "Button 12 DOWN");
+    wait_for(&game, &held_down);
     let silent = Instant::now();
     tokio::task::spawn_blocking(move || {
-        wait_for(&game, "Button 12 up");
+        wait_for(&game, &held_up);
         game
     })
     .await
@@ -152,7 +170,7 @@ async fn keyboard_and_vjoy_are_chosen_in_the_config() {
         let temp = tempfile::tempdir().unwrap();
         let exe = temp.path().join("ets2-panel");
         std::fs::copy(env!("CARGO_BIN_EXE_ets2-panel"), &exe).unwrap();
-        let config = default.replace("backend = \"scs\"", &format!("backend = \"{backend}\""));
+        let config = default.replace("backend = \"direct\"", &format!("backend = \"{backend}\""));
         std::fs::write(temp.path().join("panel.toml"), config).unwrap();
 
         let (_server, server) = start(&mut Command::new(&exe));

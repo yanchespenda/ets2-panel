@@ -1,5 +1,7 @@
 mod config;
 mod doctor;
+#[path = "../../plugin/src/functions.rs"]
+mod functions;
 mod game;
 mod input;
 mod keyboard;
@@ -26,7 +28,7 @@ Usage:
   ets2-panel doctor               check the connection to the game
 
 Options for setup, uninstall, plugin and doctor:
-  --game-dir <folder>             use this ETS2 folder instead of looking for it";
+  --game-dir <folder>             use this ETS2 or ATS folder instead of looking for it";
 
 fn main() -> ExitCode {
     match run(std::env::args().skip(1).collect()) {
@@ -83,21 +85,24 @@ fn run(mut args: Vec<String>) -> Result<bool, String> {
 }
 
 fn plugin_command(command: &str, game_dir: Option<&Path>, config: &Path, source: &Path) -> Result<(), String> {
-    let game = game::find_or_ask(game_dir, config)?;
-    println!("Game folder: {}", game.dir().display());
-    let message = match command {
-        "install" => {
-            plugin::install(&game, source)?;
-            "Plugin installed. Start the game to load it."
-        }
-        "uninstall" if plugin::uninstall(&game)? => "Plugin removed.",
-        "uninstall" => "Plugin was not installed.",
-        _ => match plugin::status(&game, source)? {
-            plugin::Status::Current => "Plugin is installed, same version as this server.",
-            plugin::Status::Different => "Plugin is installed, but a different version. Run: ets2-panel plugin install",
-            plugin::Status::Missing => "Plugin is not installed.",
-        },
-    };
-    println!("{message}");
+    for game in game::find_or_ask(game_dir, config)? {
+        println!("Game folder: {}", game.dir().display());
+        let message = match command {
+            "install" => {
+                plugin::install(&game, source)?;
+                "Plugin installed. Start the game to load it."
+            }
+            "uninstall" if plugin::uninstall(&game)? => "Plugin removed.",
+            "uninstall" => "Plugin was not installed.",
+            _ => match plugin::status(&game, source)? {
+                plugin::Status::Current => "Plugin is installed, same version as this server.",
+                plugin::Status::Different => {
+                    "Plugin is installed, but a different version. Run: ets2-panel plugin install"
+                }
+                plugin::Status::Missing => "Plugin is not installed.",
+            },
+        };
+        println!("{message}");
+    }
     Ok(())
 }

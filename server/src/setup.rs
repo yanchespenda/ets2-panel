@@ -9,14 +9,16 @@ pub fn run(game_dir: Option<&Path>, config: &Path, source: &Path) -> Result<(), 
     let vjoy_device = config::load(config)?.vjoy_device;
 
     println!("How should the panel press buttons in the game?");
-    println!("  1. Plugin inside the game (recommended)");
-    println!("  2. Keyboard: nothing to install, but keys go to whichever window is active");
-    println!("  3. vJoy: virtual joystick, needs a third-party driver");
+    println!("  1. Directly: the plugin runs the game functions, nothing to bind (recommended)");
+    println!("  2. As a device: the plugin adds buttons that you bind in the game yourself");
+    println!("  3. Keyboard: nothing to install, but keys go to whichever window is active");
+    println!("  4. vJoy: virtual joystick, needs a third-party driver");
     let (backend, name) = loop {
-        match ask("Choose 1, 2 or 3 [1]: ")?.as_str() {
-            "" | "1" => break (Backend::Scs, "scs"),
-            "2" => break (Backend::Keyboard, "keyboard"),
-            "3" => break (Backend::Vjoy, "vjoy"),
+        match ask("Choose 1, 2, 3 or 4 [1]: ")?.as_str() {
+            "" | "1" => break (Backend::Direct, "direct"),
+            "2" => break (Backend::Scs, "scs"),
+            "3" => break (Backend::Keyboard, "keyboard"),
+            "4" => break (Backend::Vjoy, "vjoy"),
             _ => {}
         }
     };
@@ -25,25 +27,27 @@ pub fn run(game_dir: Option<&Path>, config: &Path, source: &Path) -> Result<(), 
         vjoy_setup::run(vjoy_device)?;
     }
     // Speed, lights and so on always come from the plugin.
-    let install = matches!(backend, Backend::Scs)
+    let install = matches!(backend, Backend::Direct | Backend::Scs)
         || !ask("Install the game plugin too? Without it the panel cannot show speed, lights, etc. [Y/n]: ")?
             .eq_ignore_ascii_case("n");
     if install {
-        let game = game::find_or_ask(game_dir, config)?;
-        plugin::install(&game, source)?;
-        println!("Plugin installed in {}", game.dir().display());
+        for game in game::find_or_ask(game_dir, config)? {
+            plugin::install(&game, source)?;
+            println!("Plugin installed in {}", game.dir().display());
+        }
     }
     config::set(config, "backend", name)?;
 
     println!();
     match backend {
-        Backend::Scs => println!("In ETS2, bind the buttons of the device \"ETS2 Panel\" in the controls menu."),
+        Backend::Direct => println!("The buttons need no binding in the game."),
+        Backend::Scs => println!("In the game, bind the buttons of the device \"ETS2 Panel\" in the controls menu."),
         Backend::Keyboard => println!("Buttons without a key still need one in {}", config.display()),
-        Backend::Vjoy => println!("In ETS2, bind the buttons of the vJoy device in the controls menu."),
+        Backend::Vjoy => println!("In the game, bind the buttons of the vJoy device in the controls menu."),
     }
     println!("README.md lists which button is meant for what.");
 
-    if install && ask("To check the connection, start ETS2, get in a truck and press Enter (s = skip): ")? != "s" {
+    if install && ask("To check the connection, start the game, get in a truck and press Enter (s = skip): ")? != "s" {
         doctor::run(game_dir, config, source);
     }
     println!("Setup is done. Start the panel by running ets2-panel.");
@@ -51,10 +55,13 @@ pub fn run(game_dir: Option<&Path>, config: &Path, source: &Path) -> Result<(), 
 }
 
 pub fn uninstall(game_dir: Option<&Path>, config: &Path) -> Result<(), String> {
-    match game::find(game_dir, config)? {
-        Some(game) if plugin::uninstall(&game)? => println!("Plugin removed from {}", game.dir().display()),
-        Some(game) => println!("The plugin was not installed in {}", game.dir().display()),
-        None => println!("The ETS2 folder was not found; if the plugin is still there, use --game-dir"),
+    let games = game::find(game_dir, config)?;
+    if games.is_empty() {
+        println!("The game folder was not found; if the plugin is still there, use --game-dir");
+    }
+    for game in games {
+        let removed = plugin::uninstall(&game)?;
+        println!("{} {}", if removed { "Plugin removed from" } else { "The plugin was not installed in" }, game.dir().display());
     }
     if vjoy::find_dll().is_some() {
         println!("vJoy is still installed. If no other program needs it, remove \"vJoy Device Driver\" in Windows Settings > Apps.");

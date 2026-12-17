@@ -4,16 +4,19 @@
 //!
 //! * Telemetry API: subscribes to a handful of truck channels and sends them
 //!   as one small JSON datagram to the panel server (UDP, localhost).
-//! * Input API: registers a virtual device with [`BUTTON_COUNT`] buttons that
-//!   can be bound in the game's controls menu, and feeds it with button
-//!   presses the panel server sends over UDP.
+//! * Input API: registers two virtual devices and feeds them with presses the
+//!   panel server sends over UDP. One has [`BUTTON_COUNT`] buttons that can be
+//!   bound in the game's controls menu; the other is connected directly to the
+//!   game functions in [`FUNCTIONS`].
 //!
 //! Everything runs on the game's own callbacks. There are no threads and no
 //! blocking calls, and nothing here may panic: a panic would take the game
 //! down with it.
 
+pub mod functions;
 pub mod sdk;
 
+use functions::FUNCTIONS;
 use sdk::*;
 use std::collections::VecDeque;
 use std::ffi::{c_void, CStr, CString};
@@ -30,6 +33,15 @@ pub const INPUT_ADDR: &str = "127.0.0.1:25802";
 pub const BUTTON_COUNT: usize = 64;
 /// First byte of a button datagram: `[BUTTON_PACKET, index, pressed]`.
 pub const BUTTON_PACKET: u8 = b'B';
+/// First byte of a function datagram: `[FUNCTION_PACKET, pressed, name...]`.
+/// By name, so a server and plugin of different versions cannot mix them up.
+pub const FUNCTION_PACKET: u8 = b'F';
+
+/// Positions in [`Input::queues`], also passed to the game as callback context.
+const BUTTONS: usize = 0;
+const DIRECT: usize = 1;
+/// A device the game does not read must not make its queue grow forever.
+const MAX_QUEUED: usize = 256;
 
 const SEND_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -85,6 +97,8 @@ static CHANNELS: &[Channel] = &[
 
 struct Telemetry {
     values: Vec<f64>,
+    /// The game is American Truck Simulator, which shows miles.
+    ats: bool,
     paused: bool,
     retarder_steps: u32,
     fuel_capacity: f32,
@@ -94,7 +108,8 @@ struct Telemetry {
 
 struct Input {
     socket: UdpSocket,
-    queue: VecDeque<(u8, bool)>,
+    /// Waiting presses per device: input index and state.
+    queues: [VecDeque<(u8, bool)>; 2],
 }
 
 static LOG: Mutex<scs_log_t> = Mutex::new(None);
@@ -116,7 +131,7 @@ fn log(level: i32, message: &str) {
 impl Telemetry {
     fn to_json(&self) -> String {
         let mut out = String::with_capacity(640);
-        let _ = write!(out, "{{\"t\":\"tele\",\"paused\":{}", self.paused);
+        let _ = write!(out, "{{\"t\":\"tele\",\"ats\":{},\"paused\":{}", self.ats, self.paused);
         for (channel, &raw) in CHANNELS.iter().zip(&self.values) {
             let value = if raw.is_finite() { raw * channel.scale } else { 0.0 };
             let _ = match channel.kind {
@@ -252,6 +267,10 @@ pub unsafe extern "system" fn scs_telemetry_init(
         return SCS_RESULT_GENERIC_ERROR;
     };
 
+    let game_id = params.common.game_id;
+    // SAFETY: the game passes a NUL-terminated string.
+    let ats = !game_id.is_null() && unsafe { CStr::from_ptr(game_id) }.to_bytes() == b"ats";
+
     let socket = match UdpSocket::bind("127.0.0.1:0").and_then(|s| s.set_nonblocking(true).map(|_| s)) {
         Ok(socket) => socket,
         Err(error) => {
@@ -262,6 +281,7 @@ pub unsafe extern "system" fn scs_telemetry_init(
     if let Ok(mut guard) = TELEMETRY.lock() {
         *guard = Some(Telemetry {
             values: vec![0.0; CHANNELS.len()],
+            ats,
             paused: true,
             retarder_steps: 0,
             fuel_capacity: 0.0,
@@ -326,15 +346,25 @@ pub unsafe extern "system" fn scs_telemetry_shutdown() {
 impl Input {
     /// Moves every pending datagram into the queue. Never blocks.
     fn drain_socket(&mut self) {
-        let mut buffer = [0u8; 16];
+        let mut buffer = [0u8; 32];
         // Bounded so a flood of packets cannot stall a frame.
         for _ in 0..256 {
-            match self.socket.recv_from(&mut buffer) {
-                Ok((3, _)) if buffer[0] == BUTTON_PACKET && usize::from(buffer[1]) < BUTTON_COUNT => {
-                    self.queue.push_back((buffer[1], buffer[2] != 0));
-                }
-                Ok(_) => {}
+            let length = match self.socket.recv_from(&mut buffer) {
+                Ok((length, _)) => length,
                 Err(_) => break, // WouldBlock: nothing left
+            };
+            let (device, index, pressed) = match buffer[..length] {
+                [BUTTON_PACKET, index, pressed] if usize::from(index) < BUTTON_COUNT => (BUTTONS, index, pressed),
+                [FUNCTION_PACKET, pressed, ref name @ ..] => {
+                    match FUNCTIONS.iter().position(|f| f.as_bytes() == name) {
+                        Some(index) => (DIRECT, index as u8, pressed),
+                        None => continue,
+                    }
+                }
+                _ => continue,
+            };
+            if self.queues[device].len() < MAX_QUEUED {
+                self.queues[device].push_back((index, pressed != 0));
             }
         }
     }
@@ -343,7 +373,7 @@ impl Input {
 unsafe extern "system" fn on_input_event(
     event: *mut scs_input_event_t,
     flags: u32,
-    _context: scs_context_t,
+    context: scs_context_t,
 ) -> scs_result_t {
     if event.is_null() {
         return SCS_RESULT_NOT_FOUND;
@@ -353,7 +383,7 @@ unsafe extern "system" fn on_input_event(
     if flags & SCS_INPUT_EVENT_CALLBACK_FLAG_FIRST_IN_FRAME != 0 {
         input.drain_socket();
     }
-    let Some((index, pressed)) = input.queue.pop_front() else {
+    let Some((index, pressed)) = input.queues.get_mut(context as usize).and_then(VecDeque::pop_front) else {
         return SCS_RESULT_NOT_FOUND;
     };
     let mut value = scs_input_event_value_t { _sizing: [0.0; 6] };
@@ -394,43 +424,14 @@ pub unsafe extern "system" fn scs_input_init(
         }
     };
 
-    // Names: lower-case letters, digits, underscore. Display names: letters,
-    // digits, underscore, space, dot. Both are fixed strings, so CString::new
-    // cannot fail; the fallback keeps this panic-free anyway.
-    let names: Vec<(CString, CString)> = (1..=BUTTON_COUNT)
-        .map(|n| {
-            (
-                CString::new(format!("b{n:02}")).unwrap_or_default(),
-                CString::new(format!("Button {n:02}")).unwrap_or_default(),
-            )
-        })
-        .collect();
-    let inputs: Vec<scs_input_device_input_t> = names
-        .iter()
-        .map(|(name, display)| scs_input_device_input_t {
-            name: name.as_ptr(),
-            display_name: display.as_ptr(),
-            value_type: SCS_VALUE_TYPE_BOOL,
-            _padding: 0,
-        })
-        .collect();
-    let device = scs_input_device_t {
-        name: c"ets2panel".as_ptr(),
-        display_name: c"ETS2 Panel".as_ptr(),
-        type_: SCS_INPUT_DEVICE_TYPE_GENERIC,
-        input_count: inputs.len() as u32,
-        inputs: inputs.as_ptr(),
-        callback_context: std::ptr::null_mut(),
-        input_active_callback: None,
-        input_event_callback: Some(on_input_event),
-    };
-
     if let Ok(mut guard) = INPUT.lock() {
-        *guard = Some(Input { socket, queue: VecDeque::new() });
+        *guard = Some(Input { socket, queues: Default::default() });
     }
-    // The device description is fully processed during this call, so the
-    // local strings only need to live until it returns.
-    let result = unsafe { register_device(&device) };
+
+    let buttons = (1..=BUTTON_COUNT).map(|n| (format!("b{n:02}"), format!("Button {n:02}"))).collect();
+    let result = unsafe {
+        register(register_device, BUTTONS, SCS_INPUT_DEVICE_TYPE_GENERIC, c"ets2panel", c"ETS2 Panel", buttons)
+    };
     if result != SCS_RESULT_OK {
         if let Ok(mut guard) = INPUT.lock() {
             *guard = None;
@@ -442,7 +443,68 @@ pub unsafe extern "system" fn scs_input_init(
         SCS_LOG_TYPE_MESSAGE,
         &format!("input device ready, {BUTTON_COUNT} buttons, listening on {INPUT_ADDR}"),
     );
+
+    // The buttons keep working if the game does not accept this one.
+    let functions = FUNCTIONS.iter().map(|f| (f.to_string(), f.to_string())).collect();
+    let result = unsafe {
+        register(
+            register_device,
+            DIRECT,
+            SCS_INPUT_DEVICE_TYPE_SEMANTICAL,
+            c"ets2panel_direct",
+            c"ETS2 Panel direct",
+            functions,
+        )
+    };
+    if result == SCS_RESULT_OK {
+        log(SCS_LOG_TYPE_MESSAGE, &format!("direct device ready, {} functions", FUNCTIONS.len()));
+    } else {
+        log(SCS_LOG_TYPE_ERROR, &format!("direct device registration failed: {result}; bind the buttons instead"));
+    }
     SCS_RESULT_OK
+}
+
+/// Registers a device of on/off inputs, given as (name, display name).
+///
+/// # Safety
+/// `register_device` must be the function the game passed to `scs_input_init`.
+unsafe fn register(
+    register_device: unsafe extern "system" fn(*const scs_input_device_t) -> scs_result_t,
+    queue: usize,
+    type_: u32,
+    name: &CStr,
+    display_name: &CStr,
+    inputs: Vec<(String, String)>,
+) -> scs_result_t {
+    // Names: lower-case letters, digits, underscore. Display names: letters,
+    // digits, underscore, space, dot. All are fixed strings, so CString::new
+    // cannot fail; the fallback keeps this panic-free anyway.
+    let names: Vec<(CString, CString)> = inputs
+        .into_iter()
+        .map(|(name, display)| (CString::new(name).unwrap_or_default(), CString::new(display).unwrap_or_default()))
+        .collect();
+    let inputs: Vec<scs_input_device_input_t> = names
+        .iter()
+        .map(|(name, display)| scs_input_device_input_t {
+            name: name.as_ptr(),
+            display_name: display.as_ptr(),
+            value_type: SCS_VALUE_TYPE_BOOL,
+            _padding: 0,
+        })
+        .collect();
+    let device = scs_input_device_t {
+        name: name.as_ptr(),
+        display_name: display_name.as_ptr(),
+        type_,
+        input_count: inputs.len() as u32,
+        inputs: inputs.as_ptr(),
+        callback_context: queue as scs_context_t,
+        input_active_callback: None,
+        input_event_callback: Some(on_input_event),
+    };
+    // The device description is fully processed during this call, so the
+    // local strings only need to live until it returns.
+    unsafe { register_device(&device) }
 }
 
 /// Input API exit point.

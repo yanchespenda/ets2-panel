@@ -48,7 +48,7 @@ pub fn status(game: &Game, source: &Path) -> Result<Status, String> {
 
 fn refuse_if_running(game: &Game) -> Result<(), String> {
     if is_running(&game.exe()) {
-        return Err("ETS2 is running. Close the game, then try again.".into());
+        return Err(format!("{} is running. Close the game, then try again.", game.title.name));
     }
     Ok(())
 }

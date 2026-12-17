@@ -66,17 +66,17 @@ fn recommended_setup_installs_the_plugin_and_uninstall_removes_it() {
 #[test]
 fn keyboard_setup_changes_only_the_backend() {
     let pc = Pc::new();
-    let (ok, output) = pc.run("setup", "2\nn\n");
+    let (ok, output) = pc.run("setup", "3\nn\n");
     assert!(ok, "{output}");
     assert!(!pc.plugin().exists());
-    let expected = include_str!("../../panel.toml").replace("backend = \"scs\"", "backend = \"keyboard\"");
+    let expected = include_str!("../../panel.toml").replace("backend = \"direct\"", "backend = \"keyboard\"");
     assert_eq!(read(&pc.path("panel.toml")), expected);
 }
 
 #[test]
 fn keyboard_setup_can_add_the_plugin() {
     let pc = Pc::new();
-    let (ok, output) = pc.run("setup", "2\n\ns\n");
+    let (ok, output) = pc.run("setup", "3\n\ns\n");
     assert!(ok, "{output}");
     assert!(pc.plugin().exists());
 }
@@ -85,9 +85,9 @@ fn keyboard_setup_can_add_the_plugin() {
 #[test]
 fn vjoy_setup_without_a_terminal_stops_and_keeps_the_config() {
     let pc = Pc::new();
-    let (ok, output) = pc.run("setup", "3\ny\ny\n");
+    let (ok, output) = pc.run("setup", "4\ny\ny\n");
     assert!(!ok, "{output}");
-    assert!(read(&pc.path("panel.toml")).contains("backend = \"scs\""));
+    assert!(read(&pc.path("panel.toml")).contains("backend = \"direct\""));
 }
 
 #[test]

@@ -143,7 +143,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
           <div class="bar"><i id="d-rpmbar" style="width:48%;background:var(--text)"></i></div>
           <div class="between" style="font-size:11px;color:var(--muted)"><span>0</span><span>1.300</span><span>2.600</span></div>
         </div>
-        <div class="between sep"><div class="lbl">CRUISE SET</div><div class="num" style="font-size:20px;font-weight:600;color:var(--green)"><span id="d-cruise">--</span> <span class="unit">km/h</span></div></div>
+        <div class="between sep"><div class="lbl">CRUISE SET</div><div class="num" style="font-size:20px;font-weight:600;color:var(--green)"><span id="d-cruise">--</span> <span class="unit u-speed">km/h</span></div></div>
       </div>
       <div style="position:relative;width:280px;height:250px;justify-self:center">
         <svg aria-hidden="true" width="280" height="250" viewBox="0 0 280 250" fill="none">
@@ -153,7 +153,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
         </svg>
         <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:22px">
           <div class="num" id="d-speed" style="font-size:104px;line-height:.9;letter-spacing:-.02em" aria-live="off">--</div>
-          <div style="font-size:14px;font-weight:500;color:var(--muted);margin-top:6px">km/h</div>
+          <div style="font-size:14px;font-weight:500;color:var(--muted);margin-top:6px" class="u-speed">km/h</div>
         </div>
       </div>
       <div class="col">
@@ -162,7 +162,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
           <div><div class="lbl">BATAS</div><div id="d-limit" style="font-size:13px;color:var(--soft);margin-top:2px">--</div></div>
         </div>
         <div style="display:flex;flex-direction:column;gap:6px">
-          <div class="between"><div class="lbl">BBM</div><div class="num" style="font-size:20px;font-weight:600"><span id="d-fuel">--</span> <span class="unit">/ <span id="d-fuelcap">--</span> L</span></div></div>
+          <div class="between"><div class="lbl">BBM</div><div class="num" style="font-size:20px;font-weight:600"><span id="d-fuel">--</span> <span class="unit">/ <span id="d-fuelcap">--</span> <span id="d-fuelunit">L</span></span></div></div>
           <div class="bar"><i id="d-fuelbar" style="width:0;background:var(--amber)"></i></div>
         </div>
         <div class="between sep"><div class="lbl">TEKANAN UDARA</div><div class="num" style="font-size:20px;font-weight:600"><span id="d-air">--</span> <span class="unit">psi</span></div></div>
@@ -189,7 +189,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
           <div class="lbl">KECEPATAN SET</div>
           <div class="between" style="align-items:center">
             <button type="button" class="b big" data-id="cruise_down" style="width:68px;height:68px;font-size:34px">&minus;</button>
-            <div style="text-align:center"><div class="num" id="c-set" style="font-size:80px;line-height:.9">--</div><div class="unit" style="font-size:13px;margin-top:4px">km/h</div></div>
+            <div style="text-align:center"><div class="num" id="c-set" style="font-size:80px;line-height:.9">--</div><div class="unit u-speed" style="font-size:13px;margin-top:4px">km/h</div></div>
             <button type="button" class="b big" data-id="cruise_up" style="width:68px;height:68px;font-size:34px">+</button>
           </div>
           <div id="c-actual" style="font-size:13px;color:var(--soft);text-align:center"></div>
@@ -297,6 +297,11 @@ h1{margin:0;font-family:var(--display);font-weight:600}
   const sign = (v) => v > 0 ? '+' + v : v < 0 ? '−' + (-v) : '0';
   const text = (id, value) => { if ($(id).textContent !== String(value)) $(id).textContent = value; };
   const num = (v) => Math.round(v).toLocaleString('id-ID');
+
+  // ATS memakai mil dan galon. Telemetry selalu km/jam dan liter.
+  const speedIn = (kmh) => Math.round(Math.abs(kmh || 0) * (tele && tele.ats ? 0.621371 : 1));
+  const speedUnit = () => tele && tele.ats ? 'mph' : 'km/h';
+  const fuelIn = (liters) => num(liters * (tele && tele.ats ? 0.264172 : 1));
 
   const SPEED_MAX = 130, RPM_MAX = 2600;
   const ACC = ['Mati', 'Dekat', 'Sedang', 'Jauh'];
@@ -495,29 +500,31 @@ h1{margin:0;font-family:var(--display);font-weight:600}
 
   function renderDash() {
     const t = tele || {};
-    const speed = Math.abs(Math.round(t.speed_kmh || 0));
-    const limit = Math.round(t.speed_limit_kmh || 0);
+    const speed = speedIn(t.speed_kmh);
+    const limit = speedIn(t.speed_limit_kmh);
+    const arc = (kmh) => clamp(Math.abs(kmh || 0) / SPEED_MAX, 0, 1);
     const over = limit > 0 && speed > limit;
     text('d-speed', tele ? speed : '--');
-    $('d-arc').setAttribute('stroke-dasharray', (556 * clamp(speed / SPEED_MAX, 0, 1)).toFixed(1) + ' 1000');
+    $('d-arc').setAttribute('stroke-dasharray', (556 * arc(t.speed_kmh)).toFixed(1) + ' 1000');
     $('d-arc').setAttribute('stroke', over ? '#FF6B5E' : '#FFB224');
     $('d-arc').style.visibility = speed ? '' : 'hidden';
-    const angle = (135 + 270 * clamp(limit / SPEED_MAX, 0, 1)) * Math.PI / 180;
+    const angle = (135 + 270 * arc(t.speed_limit_kmh)) * Math.PI / 180;
     $('d-mark').setAttribute('cx', 140 + 118 * Math.cos(angle));
     $('d-mark').setAttribute('cy', 140 + 118 * Math.sin(angle));
     $('d-mark').style.visibility = $('d-sign').style.visibility = limit ? '' : 'hidden';
     text('d-sign', limit);
     $('d-sign').setAttribute('aria-label', 'Batas kecepatan ' + limit);
-    text('d-limit', !tele ? '--' : !limit ? 'Tidak ada data' : over ? 'Lewat ' + (speed - limit) + ' km/h' : 'Di bawah batas');
+    text('d-limit', !tele ? '--' : !limit ? 'Tidak ada data' : over ? 'Lewat ' + (speed - limit) + ' ' + speedUnit() : 'Di bawah batas');
     $('d-limit').style.color = over ? '#FF8A80' : 'var(--soft)';
 
     text('d-gear', !tele ? '--' : t.gear > 0 ? t.gear : t.gear < 0 ? 'R' + (t.gear < -1 ? -t.gear : '') : 'N');
     text('d-rpm', tele ? num(t.rpm) : '--');
     $('d-rpmbar').style.width = 100 * clamp((t.rpm || 0) / RPM_MAX, 0, 1) + '%';
-    text('d-cruise', t.cruise_kmh > 0 ? Math.round(t.cruise_kmh) : '--');
-    text('d-fuel', tele ? num(t.fuel) : '--');
-    text('d-fuelcap', tele ? num(t.fuel_capacity) : '--');
+    text('d-cruise', t.cruise_kmh > 0 ? speedIn(t.cruise_kmh) : '--');
+    text('d-fuel', tele ? fuelIn(t.fuel) : '--');
+    text('d-fuelcap', tele ? fuelIn(t.fuel_capacity) : '--');
     $('d-fuelbar').style.width = (t.fuel_capacity > 0 ? 100 * clamp(t.fuel / t.fuel_capacity, 0, 1) : 0) + '%';
+    text('d-fuelunit', t.ats ? 'gal' : 'L');
     text('d-air', tele ? num(t.air_pressure) : '--');
 
     const lamp = (id, on, color) => { $(id).style.color = on ? 'var(--' + color + ')' : ''; };
@@ -555,11 +562,11 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     const cruising = t.cruise_kmh > 0;
 
     // Cruise
-    if (cruising) lastSet = Math.round(t.cruise_kmh);
+    if (cruising) lastSet = speedIn(t.cruise_kmh);
     text('c-set', lastSet || '--');
     $('c-set').style.color = cruising ? 'var(--green)' : 'var(--muted)';
-    text('c-actual', !tele ? '--' : 'Aktual ' + Math.abs(Math.round(t.speed_kmh)) + ' km/h' +
-      (t.speed_limit_kmh > 0 ? ' · batas ' + Math.round(t.speed_limit_kmh) + ' km/h' : ''));
+    text('c-actual', !tele ? '--' : 'Aktual ' + speedIn(t.speed_kmh) + ' ' + speedUnit() +
+      (t.speed_limit_kmh > 0 ? ' · batas ' + speedIn(t.speed_limit_kmh) + ' ' + speedUnit() : ''));
     const gap = 30 + (guess.acc || 2) * 46;
     $('c-gapline').style.width = gap + 'px';
     $('c-car').style.left = (96 + gap) + 'px';
@@ -583,7 +590,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     $('c-axlering').setAttribute('stroke', t.lift_axle ? '#FFB224' : '#B7C2D2');
 
     text('c-summary', {
-      cruise: () => !tele ? '' : cruising ? 'Set ' + lastSet + ' km/h' : 'Cruise mati',
+      cruise: () => !tele ? '' : cruising ? 'Set ' + lastSet + ' ' + speedUnit() : 'Cruise mati',
       brake: () => !tele ? '' : 'Retarder ' + t.retarder + '/' + t.retarder_steps + (t.engine_brake ? ' · engine brake aktif' : ''),
       suspension: () => 'Perkiraan dari tombol panel',
       grid: () => tele ? p.buttons.filter(isOn).length + ' menyala' : ''
@@ -594,6 +601,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     renderStatus();
     if (!pages.length) return;
     renderButtons();
+    all('.u-speed').forEach((el) => { el.textContent = speedUnit(); });
     renderDash();
     renderControls();
   }

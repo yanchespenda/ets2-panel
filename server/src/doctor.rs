@@ -13,13 +13,22 @@ type Check = Result<String, String>;
 
 /// Prints every check; returns true if all of them passed.
 pub fn run(game_dir: Option<&Path>, config: &Path, source: &Path) -> bool {
-    let game = game::find(game_dir, config);
-    let checks = [
-        ("Game folder", check_game(&game)),
-        ("Plugin", check_plugin(&game, source)),
-        ("Game log", check_log(log_path())),
-        ("Telemetry", check_telemetry(TELEMETRY_ADDR)),
-    ];
+    let mut checks = Vec::new();
+    match game::find(game_dir, config) {
+        Ok(games) if games.is_empty() => checks.push(("Game folder", Err("not found; pass it with --game-dir".into()))),
+        Ok(games) => {
+            for game in &games {
+                checks.push(("Game folder", Ok(game.dir().display().to_string())));
+                checks.push(("Plugin", check_plugin(game, source)));
+            }
+            // With both games installed, one of them is enough.
+            let logs: Vec<Check> = games.iter().map(|game| check_log(log_path(game))).collect();
+            let found = logs.iter().position(Result::is_ok).unwrap_or(0);
+            checks.extend(logs.into_iter().nth(found).map(|log| ("Game log", log)));
+        }
+        Err(error) => checks.push(("Game folder", Err(error))),
+    }
+    checks.push(("Telemetry", check_telemetry(TELEMETRY_ADDR)));
     for (name, check) in &checks {
         match check {
             Ok(text) => println!("[ ok ] {name}: {text}"),
@@ -29,16 +38,7 @@ pub fn run(game_dir: Option<&Path>, config: &Path, source: &Path) -> bool {
     checks.iter().all(|(_, check)| check.is_ok())
 }
 
-fn check_game(game: &Result<Option<Game>, String>) -> Check {
-    match game {
-        Ok(Some(game)) => Ok(game.dir().display().to_string()),
-        Ok(None) => Err("not found; pass it with --game-dir".into()),
-        Err(error) => Err(error.clone()),
-    }
-}
-
-fn check_plugin(game: &Result<Option<Game>, String>, source: &Path) -> Check {
-    let Ok(Some(game)) = game else { return Err("not checked, the game folder is unknown".into()) };
+fn check_plugin(game: &Game, source: &Path) -> Check {
     match plugin::status(game, source)? {
         Status::Current => Ok("installed, same version as this server".into()),
         Status::Different => Err("installed, but a different version; run `ets2-panel plugin install`".into()),
@@ -71,17 +71,17 @@ fn check_telemetry(address: &str) -> Check {
 }
 
 #[cfg(windows)]
-fn log_path() -> Option<PathBuf> {
+fn log_path(game: &Game) -> Option<PathBuf> {
     // Documents can be moved (OneDrive does), so ask Windows where it is.
     let key = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
         .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Shell Folders")
         .ok()?;
     let documents: String = key.get_value("Personal").ok()?;
-    Some(Path::new(&documents).join("Euro Truck Simulator 2/game.log.txt"))
+    Some(Path::new(&documents).join(game.title.name).join("game.log.txt"))
 }
 
 #[cfg(not(windows))]
-fn log_path() -> Option<PathBuf> {
+fn log_path(_game: &Game) -> Option<PathBuf> {
     None
 }
 

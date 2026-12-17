@@ -1,6 +1,7 @@
-//! Sending button presses to the game, through one of three backends.
+//! Sending button presses to the game, through one of four backends.
 
 use crate::config::{Backend, Button, Config};
+use crate::functions::FUNCTIONS;
 use crate::keyboard::Keyboard;
 use crate::vjoy::{self, VJoy};
 use std::collections::HashMap;
@@ -11,15 +12,16 @@ use std::sync::Mutex;
 const PLUGIN_ADDR: &str = "127.0.0.1:25802";
 
 pub trait InputBackend: Send + Sync {
-    /// What to press for a button, in order: one button number, or the keys of
-    /// a combination. Empty if the button lacks the field this backend needs.
+    /// What to press for a button, in order: a button number, a
+    /// function, or the keys of a combination. Empty if the button lacks the field this backend needs.
     fn inputs(&self, button: &Button) -> Vec<u16>;
     fn send(&self, input: u16, pressed: bool) -> Result<(), String>;
 }
 
 pub fn open(config: &Config) -> Result<Box<dyn InputBackend>, String> {
     Ok(match config.backend {
-        Backend::Scs => Box::new(Scs::new()?),
+        Backend::Direct => Box::new(Direct(plugin_socket()?)),
+        Backend::Scs => Box::new(Scs(plugin_socket()?)),
         Backend::Keyboard => Box::new(Keyboard),
         Backend::Vjoy => match vjoy::find_dll() {
             Some(dll) => {
@@ -37,17 +39,27 @@ pub fn number(button: &Button) -> Vec<u16> {
     button.button.map(|number| number as u16).into_iter().collect()
 }
 
-/// SCS Input API backend: the plugin inside the game presses the button.
-struct Scs {
-    socket: UdpSocket,
+fn plugin_socket() -> Result<UdpSocket, String> {
+    UdpSocket::bind("127.0.0.1:0").map_err(|e| format!("cannot open the button socket: {e}"))
 }
 
-impl Scs {
-    fn new() -> Result<Self, String> {
-        let socket = UdpSocket::bind("127.0.0.1:0").map_err(|e| format!("cannot open the button socket: {e}"))?;
-        Ok(Self { socket })
+/// The plugin runs a game function by name; nothing has to be bound.
+struct Direct(UdpSocket);
+
+impl InputBackend for Direct {
+    fn inputs(&self, button: &Button) -> Vec<u16> {
+        let position = |name: &String| FUNCTIONS.iter().position(|f| f == name);
+        button.game.as_ref().and_then(position).map(|at| at as u16).into_iter().collect()
+    }
+
+    fn send(&self, function: u16, pressed: bool) -> Result<(), String> {
+        let packet = [&[b'F', u8::from(pressed)], FUNCTIONS[usize::from(function)].as_bytes()].concat();
+        self.0.send_to(&packet, PLUGIN_ADDR).map(drop).map_err(|e| e.to_string())
     }
 }
+
+/// The plugin presses a numbered button, which the player binds in the game.
+struct Scs(UdpSocket);
 
 impl InputBackend for Scs {
     fn inputs(&self, button: &Button) -> Vec<u16> {
@@ -56,7 +68,7 @@ impl InputBackend for Scs {
 
     fn send(&self, number: u16, pressed: bool) -> Result<(), String> {
         let packet = [b'B', (number - 1) as u8, u8::from(pressed)];
-        self.socket.send_to(&packet, PLUGIN_ADDR).map(drop).map_err(|e| e.to_string())
+        self.0.send_to(&packet, PLUGIN_ADDR).map(drop).map_err(|e| e.to_string())
     }
 }
 
@@ -154,6 +166,7 @@ mod tests {
         Button {
             id: "x".into(),
             label: "X".into(),
+            game: None,
             button: number,
             key: key.map(Into::into),
             mode: Default::default(),

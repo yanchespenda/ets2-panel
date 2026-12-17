@@ -1,5 +1,6 @@
 //! `panel.toml`: pages, buttons and server settings.
 
+use crate::functions::FUNCTIONS;
 use crate::keyboard;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -36,6 +37,7 @@ pub struct Config {
 #[serde(rename_all = "lowercase")]
 pub enum Backend {
     #[default]
+    Direct,
     Scs,
     Keyboard,
     Vjoy,
@@ -65,6 +67,9 @@ pub enum Layout {
 pub struct Button {
     pub id: String,
     pub label: String,
+    /// Game function for the "direct" backend, one of `FUNCTIONS`.
+    #[serde(skip_serializing)]
+    pub game: Option<String>,
     /// Number shown in the game's controls menu, 1-64.
     #[serde(skip_serializing)]
     pub button: Option<usize>,
@@ -102,13 +107,20 @@ impl Config {
 
     /// A warning if some buttons cannot work with the chosen backend.
     pub fn missing_fields(&self) -> Option<String> {
-        let keyboard = matches!(self.backend, Backend::Keyboard);
         let ids: Vec<_> = self
             .buttons()
-            .filter(|b| if keyboard { b.key.is_none() } else { b.button.is_none() })
+            .filter(|b| match self.backend {
+                Backend::Direct => b.game.is_none(),
+                Backend::Scs | Backend::Vjoy => b.button.is_none(),
+                Backend::Keyboard => b.key.is_none(),
+            })
             .map(|b| b.id.as_str())
             .collect();
-        let field = if keyboard { "key" } else { "button" };
+        let field = match self.backend {
+            Backend::Direct => "game",
+            Backend::Scs | Backend::Vjoy => "button",
+            Backend::Keyboard => "key",
+        };
         (!ids.is_empty()).then(|| format!("these buttons have no `{field}` in panel.toml and do nothing: {}", ids.join(", ")))
     }
 }
@@ -204,6 +216,9 @@ fn problems(config: &Config) -> Vec<String> {
             if let Some(number) = button.button.filter(|n| !(1..=BUTTON_COUNT).contains(n)) {
                 problems.push(format!("button \"{id}\": button = {number} must be 1 to {BUTTON_COUNT}"));
             }
+            if let Some(function) = button.game.as_deref().filter(|f| !FUNCTIONS.contains(f)) {
+                problems.push(format!("button \"{id}\": unknown game \"{function}\"; use one of {}", FUNCTIONS.join(", ")));
+            }
             if let Some(Err(error)) = button.key.as_deref().map(keyboard::parse) {
                 problems.push(format!("button \"{id}\": key: {error}"));
             }
@@ -263,11 +278,12 @@ mod tests {
     #[test]
     fn warns_about_buttons_the_backend_cannot_press() {
         let buttons = "[[page.button]]\nid = \"a\"\nlabel = \"A\"\nbutton = 1\n\
-                       [[page.button]]\nid = \"b\"\nlabel = \"B\"\nkey = \"ctrl+k\"\n";
+                       [[page.button]]\nid = \"b\"\nlabel = \"B\"\nkey = \"ctrl+k\"\ngame = \"horn\"\n";
         let missing = |backend: &str| {
             parse(&format!("backend = \"{backend}\"\n{}", grid(buttons))).unwrap().missing_fields().unwrap()
         };
         assert!(missing("scs").ends_with("`button` in panel.toml and do nothing: b"));
+        assert!(missing("direct").ends_with("`game` in panel.toml and do nothing: a"));
         assert!(missing("vjoy").ends_with("nothing: b"));
         assert!(missing("keyboard").ends_with("`key` in panel.toml and do nothing: a"));
         assert!(parse(DEFAULT).unwrap().missing_fields().is_none());
@@ -288,9 +304,9 @@ mod tests {
     fn reports_every_problem() {
         let error = error(&grid(
             "[[page.button]]\nid = \"a\"\nlabel = \"A\"\nbutton = 0\nstate = \"lampu\"\n\
-             [[page.button]]\nid = \"a\"\nlabel = \"B\"\nbutton = 65\nkey = \"f99\"\nvalue = \"beacon\"",
+             [[page.button]]\nid = \"a\"\nlabel = \"B\"\nbutton = 65\nkey = \"f99\"\ngame = \"retarder\"\nvalue = \"beacon\"",
         ));
-        for part in ["button = 0 must be 1 to 64", "button = 65", "unknown key \"f99\"", "more than once", "state \"lampu\"", "value \"beacon\""] {
+        for part in ["button = 0 must be 1 to 64", "button = 65", "unknown key \"f99\"", "unknown game \"retarder\"", "more than once", "state \"lampu\"", "value \"beacon\""] {
             assert!(error.contains(part), "{part:?} missing in:\n{error}");
         }
     }

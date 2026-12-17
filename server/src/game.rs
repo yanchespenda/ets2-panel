@@ -1,22 +1,33 @@
-//! Finding the game folder.
+//! Finding the game folders. Works the same for both games.
 
 use crate::config;
 use std::fs;
 use std::io::{self, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
-const ETS2_APP_ID: &str = "227300";
-const ETS2_EXE: &str = "bin/win_x64/eurotrucks2.exe";
+pub struct Title {
+    /// Also the name of its folder in Documents.
+    pub name: &'static str,
+    app_id: &'static str,
+    exe: &'static str,
+}
+
+const TITLES: [Title; 2] = [
+    Title { name: "Euro Truck Simulator 2", app_id: "227300", exe: "bin/win_x64/eurotrucks2.exe" },
+    Title { name: "American Truck Simulator", app_id: "270880", exe: "bin/win_x64/amtrucks.exe" },
+];
 
 pub struct Game {
+    pub title: &'static Title,
     dir: PathBuf,
 }
 
 impl Game {
-    /// Accepts `dir` only if the game's executable is in it.
+    /// Accepts `dir` only if the executable of one of the games is in it.
     pub fn at(dir: impl Into<PathBuf>) -> Option<Self> {
-        let game = Self { dir: dir.into() };
-        game.exe().is_file().then_some(game)
+        let dir = dir.into();
+        let title = TITLES.iter().find(|title| dir.join(title.exe).is_file())?;
+        Some(Self { title, dir })
     }
 
     pub fn dir(&self) -> &Path {
@@ -24,7 +35,7 @@ impl Game {
     }
 
     pub fn exe(&self) -> PathBuf {
-        self.dir.join(ETS2_EXE)
+        self.dir.join(self.title.exe)
     }
 
     pub fn plugins(&self) -> PathBuf {
@@ -32,36 +43,45 @@ impl Game {
     }
 }
 
-/// `--game-dir`, then the folder saved in the config, then Steam.
-pub fn find(game_dir: Option<&Path>, config: &Path) -> Result<Option<Game>, String> {
+/// Only `--game-dir` if given; otherwise the folder saved in the config and
+/// every game found through Steam.
+pub fn find(game_dir: Option<&Path>, config: &Path) -> Result<Vec<Game>, String> {
     if let Some(dir) = game_dir {
-        return Game::at(dir).map(Some).ok_or_else(|| format!("{ETS2_EXE} was not found in {}", dir.display()));
+        return Ok(vec![Game::at(dir).ok_or_else(|| not_found(dir))?]);
     }
-    if let Some(game) = saved_dir(config)?.and_then(Game::at) {
-        return Ok(Some(game));
+    let mut games: Vec<Game> = saved_dir(config)?.and_then(Game::at).into_iter().collect();
+    for game in steam_root().map(|root| find_in_steam(&root)).unwrap_or_default() {
+        if games.iter().all(|known| known.title.name != game.title.name) {
+            games.push(game);
+        }
     }
-    Ok(steam_root().and_then(|root| find_in_steam(&root)))
+    Ok(games)
 }
 
-/// Like [`find`], but asks for the folder when it is not found, and saves it.
-pub fn find_or_ask(game_dir: Option<&Path>, config: &Path) -> Result<Game, String> {
-    if let Some(game) = find(game_dir, config)? {
-        return Ok(game);
+/// Like [`find`], but asks for the folder when nothing is found, and saves it.
+pub fn find_or_ask(game_dir: Option<&Path>, config: &Path) -> Result<Vec<Game>, String> {
+    let games = find(game_dir, config)?;
+    if !games.is_empty() {
+        return Ok(games);
     }
     if !io::stdin().is_terminal() {
-        return Err("the ETS2 folder was not found; pass it with --game-dir".into());
+        return Err("no ETS2 or ATS folder was found; pass it with --game-dir".into());
     }
-    println!("The ETS2 folder was not found automatically.");
+    println!("The ETS2 or ATS folder was not found automatically.");
     print!("Folder that contains \"bin\" and \"base.scs\": ");
     let _ = io::stdout().flush();
     let mut line = String::new();
     io::stdin().read_line(&mut line).map_err(|e| e.to_string())?;
     // "Copy as path" in Explorer adds quotes.
     let dir = line.trim().trim_matches('"');
-    let game = Game::at(dir).ok_or_else(|| format!("{ETS2_EXE} was not found in {dir}"))?;
+    let game = Game::at(dir).ok_or_else(|| not_found(Path::new(dir)))?;
     config::set(config, "game_dir", dir)?;
     println!("Saved to {}", config.display());
-    Ok(game)
+    Ok(vec![game])
+}
+
+fn not_found(dir: &Path) -> String {
+    format!("neither {} nor {} was found in {}", TITLES[0].exe, TITLES[1].exe, dir.display())
 }
 
 fn saved_dir(config: &Path) -> Result<Option<String>, String> {
@@ -80,14 +100,18 @@ fn steam_root() -> Option<PathBuf> {
     None
 }
 
-fn find_in_steam(root: &Path) -> Option<Game> {
-    let libraries = fs::read_to_string(root.join("steamapps/libraryfolders.vdf")).ok()?;
-    vdf_values(&libraries, "path").into_iter().find_map(|library| {
-        let steamapps = Path::new(&library).join("steamapps");
-        let manifest = fs::read_to_string(steamapps.join(format!("appmanifest_{ETS2_APP_ID}.acf"))).ok()?;
-        let folder = vdf_values(&manifest, "installdir").into_iter().next()?;
-        Game::at(steamapps.join("common").join(folder))
-    })
+fn find_in_steam(root: &Path) -> Vec<Game> {
+    let libraries = fs::read_to_string(root.join("steamapps/libraryfolders.vdf")).unwrap_or_default();
+    let libraries = vdf_values(&libraries, "path");
+    let find = |title: &Title| {
+        libraries.iter().find_map(|library| {
+            let steamapps = Path::new(library).join("steamapps");
+            let manifest = fs::read_to_string(steamapps.join(format!("appmanifest_{}.acf", title.app_id))).ok()?;
+            let folder = vdf_values(&manifest, "installdir").into_iter().next()?;
+            Game::at(steamapps.join("common").join(folder))
+        })
+    };
+    TITLES.iter().filter_map(find).collect()
 }
 
 /// Every string value stored under `key`, at any depth, in Valve's text format:
@@ -128,8 +152,12 @@ pub mod tests {
     const MANIFEST: &str = include_str!("../tests/fixtures/appmanifest_227300.acf");
 
     pub fn fake_game(dir: &Path) -> Game {
+        fake(dir, &TITLES[0])
+    }
+
+    fn fake(dir: &Path, title: &Title) -> Game {
         fs::create_dir_all(dir.join("bin/win_x64")).unwrap();
-        fs::write(dir.join(ETS2_EXE), "").unwrap();
+        fs::write(dir.join(title.exe), "").unwrap();
         Game::at(dir).unwrap()
     }
 
@@ -147,7 +175,7 @@ pub mod tests {
     }
 
     #[test]
-    fn finds_the_game_in_a_second_library() {
+    fn finds_both_games_in_different_libraries() {
         let temp = tempfile::tempdir().unwrap();
         let (steam, other) = (temp.path().join("steam"), temp.path().join("other"));
         fs::create_dir_all(steam.join("steamapps")).unwrap();
@@ -159,12 +187,17 @@ pub mod tests {
             escape(&other)
         );
         fs::write(steam.join("steamapps/libraryfolders.vdf"), libraries).unwrap();
-        assert!(find_in_steam(&steam).is_none());
+        assert!(find_in_steam(&steam).is_empty());
 
         fs::write(other.join("steamapps/appmanifest_227300.acf"), MANIFEST).unwrap();
         let dir = other.join("steamapps/common/Euro Truck Simulator 2");
         fake_game(&dir);
-        assert_eq!(find_in_steam(&steam).unwrap().dir(), dir);
+        assert_eq!(find_in_steam(&steam)[0].dir(), dir);
+
+        fs::write(steam.join("steamapps/appmanifest_270880.acf"), MANIFEST.replace("Euro Truck Simulator 2", "ATS")).unwrap();
+        fake(&steam.join("steamapps/common/ATS"), &TITLES[1]);
+        let names: Vec<_> = find_in_steam(&steam).iter().map(|game| game.title.name).collect();
+        assert_eq!(names, ["Euro Truck Simulator 2", "American Truck Simulator"]);
     }
 
     #[test]
@@ -176,7 +209,7 @@ pub mod tests {
         fake_game(&dir);
         config::set(&config, "game_dir", dir.to_str().unwrap()).unwrap();
 
-        assert_eq!(find(None, &config).unwrap().unwrap().dir(), dir);
+        assert_eq!(find(None, &config).unwrap()[0].dir(), dir);
         assert!(fs::read_to_string(&config).unwrap().starts_with("# my comment\nother = 1\n"));
     }
 
