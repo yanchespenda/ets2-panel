@@ -1,8 +1,8 @@
 # ETS2 Panel
 
 A button panel and speedometer for Euro Truck Simulator 2 and American Truck
-Simulator on your phone or tablet. It opens in the browser, so there is nothing to
-install on the phone.
+Simulator on your phone or tablet. It opens in the browser, so you do not have to
+install anything on the phone; there is an optional [Android app](#android-app).
 
 - **Speedometer:** speed, gear, RPM, fuel, speed limit and warning lights
 - **Controls:** cruise control, retarder, engine brake, air suspension, lights and
@@ -33,6 +33,21 @@ Wi-Fi network as the PC.
    phone.
 4. Start the game. With `direct`, the buttons work right away. The other options
    need [binding](#binding-the-buttons) first.
+
+## Android app
+
+The app shows the same panel as the browser. It also finds your PC by itself, keeps
+the screen on and uses the whole screen. It needs Android 8 or later.
+
+1. Download `ets2-panel-...-android.apk` from
+   [Releases](https://github.com/yanchespenda/ets2-panel/releases) on your phone and
+   open it. Android asks you to allow installing apps from your browser.
+2. Start `ets2-panel.exe` on the PC, open the app and tap your PC. It remembers the
+   PC; the back button returns to the list.
+
+Buttons and tabs come from the PC, so the app does not need an update when you change
+them. If Android refuses to install a newer version of the app, uninstall the old one
+first.
 
 ## How buttons reach the game
 
@@ -137,13 +152,23 @@ Start with `ets2-panel.exe doctor` while the game is running and the panel is cl
 
   ```
   netsh advfirewall firewall add rule name="ETS2 Panel" dir=in action=allow protocol=TCP localport=25800 profile=private
+  netsh advfirewall firewall add rule name="ETS2 Panel search" dir=in action=allow protocol=UDP localport=25800 profile=private
   ```
 
-  This rule only applies if your network is set to "Private" in Windows. Also delete
+  The second one lets the Android app find the PC. These rules only apply if your network is set to "Private" in Windows. Also delete
   the block rule for `ets2-panel.exe` that refusing created, in Windows Defender
   Firewall, because block rules take priority.
 - With a VPN or several networks, the printed address can be the wrong one. Find
   the right IPv4 address with `ipconfig`.
+
+**The Android app does not find the PC**
+
+- Some routers block this search, often on guest networks. Type the address that
+  `ets2-panel` shows instead.
+
+**The panel looks cramped in the Android app**
+
+- Update "Android System WebView" and Chrome in the Play Store.
 
 **The panel says "No game"**
 
@@ -192,6 +217,11 @@ cargo run --release -p ets2-panel
 cargo run --release -p ets2-panel-plugin --example fakegame -- 300
 cargo test --workspace
 ```
+
+The Android app is in `android/` and needs JDK 17 or later, the Android SDK and
+Gradle 9.5 or later: `gradle -p android assembleRelease`. For builds that can update
+each other, set the repository secrets `ANDROID_KEYSTORE` (a PKCS12 file in base64,
+with the key `ets2-panel`) and `ANDROID_KEYSTORE_PASSWORD`.
 
 The architecture and research are in [RND.md](RND.md) and the plan is in
 [PLAN.md](PLAN.md), both in Indonesian. Every push to `main` publishes the

@@ -128,6 +128,17 @@ Di `controls.sii`, yang jelas menerima nilai bertahap hanya `aforward`,
 adanya, jadi mungkin bertahap. Retarder hanya punya tombol per level. `steering`
 sengaja tidak dipasang di panel.
 
+## App Android
+
+- Pencarian PC: app mengirim `ets2-panel?` lewat broadcast UDP ke port 25800, server
+  menjawab `ets2-panel <port> <nama PC>`. Port pencarian tetap 25800 walaupun
+  `listen` diganti.
+- Isi panel selalu dari server, jadi app tidak perlu di-update saat panel berubah.
+- WebView lama (di bawah versi 87) menampilkan panel berdempet, karena belum kenal
+  `inset` dan `gap` pada flexbox.
+- Tanpa secret `ANDROID_KEYSTORE`, tiap build CI memakai kunci berbeda, jadi app harus
+  dihapus dulu sebelum memasang versi baru.
+
 ## Protokol WebSocket
 
 - Server -> panel: `{"t":"config","pages":[...]}` saat tersambung dan setiap kali

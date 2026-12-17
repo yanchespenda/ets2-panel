@@ -228,6 +228,8 @@ Lain-lain:
 - [ ] `doctor` menemukan `game.log.txt` saat folder Documents dipindah (OneDrive)
 - [ ] Buka panel dari HP sungguhan (Android dan iOS), termasuk saat layar terkunci
       dan Wi-Fi putus sambil menahan tombol
+- [ ] App Android di HP sungguhan: menemukan PC lewat Wi-Fi (firewall Windows harus
+      mengizinkan UDP 25800), layar tetap menyala, tombol dan slider bekerja
 - [ ] Tombol "tap" 80 ms terbaca oleh game
 - [ ] Nama di menu kontrol untuk tiap nilai `game` di `panel.toml`
 - [ ] Urutan `accmode` (asumsi: mati, dekat, sedang, jauh) dan suspensi bergerak
@@ -253,9 +255,11 @@ tidak muncul atau tidak bisa di-bind): jadikan vJoy atau keyboard sebagai defaul
       Lolos di Chromium dengan mouse, belum dicoba di Windows
 - [x] Slider analog: gas, rem, kopling, rem trailer. Lolos dengan fakegame dan di
       Chromium; axis vJoy asli terbukti di Windows lewat CI. Belum di game asli
+- [x] App Android (`android/`): WebView yang memuat panel dari server, mencari PC
+      otomatis, layar tetap menyala. Lolos di emulator Android 10 dan 16, belum di
+      HP sungguhan
 - Bind otomatis dengan mengedit `controls.sii`: dibatalkan, sudah tidak perlu
   karena `direct` tidak memakai bind
-- App Android native
 
 ## Keputusan terbuka
 
