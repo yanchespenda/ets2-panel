@@ -187,6 +187,10 @@ Backend `direct` (uji ini dulu):
 - [ ] Tombol dari HP langsung menggerakkan fungsi di game tanpa bind
 - [ ] Tiap tombol default menjalankan fungsi yang benar
 - [ ] Profil lama tetap mendukungnya (SDK menyebut `controls.sii` yang baru)
+- [ ] Baris `pedals device ready` dan `trailer brake device ready` muncul
+- [ ] Slider rem trailer bertahap, bukan hanya nyala/mati (asumsi), dan tidak
+      mengganggu tombol "Trailer brake (hold)"
+- [ ] Slider gas/rem bekerja bersama setir dan pedal asli
 - [ ] Di ATS: plugin dimuat, panel menampilkan mph, dan tombol bekerja
 
 Plugin dan backend SCS:
@@ -247,9 +251,10 @@ tidak muncul atau tidak bisa di-bind): jadikan vJoy atau keyboard sebagai defaul
       Lolos dengan fakegame, belum di game asli
 - [x] Editor layout di browser (`/edit`): hanya dari PC yang menjalankan server.
       Lolos di Chromium dengan mouse, belum dicoba di Windows
+- [x] Slider analog: gas, rem, kopling, rem trailer. Lolos dengan fakegame dan di
+      Chromium; axis vJoy asli terbukti di Windows lewat CI. Belum di game asli
 - Bind otomatis dengan mengedit `controls.sii`: dibatalkan, sudah tidak perlu
   karena `direct` tidak memakai bind
-- Slider analog (axis `float` di Input API, axis vJoy)
 - App Android native
 
 ## Keputusan terbuka

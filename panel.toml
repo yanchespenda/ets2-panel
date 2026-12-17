@@ -33,7 +33,12 @@ vjoy_device = 1
 #   key     keyboard key: "k", "F13", "numpad1", "space", or a combination such as
 #           "ctrl+k". Filled in below with the ETS2 defaults; functions without a
 #           default key need one from you, bound in the game.
-#   mode    "tap" (short press, default) or "hold" (pressed while you hold it)
+#   mode    "tap" (short press, default) or "hold" (pressed while you hold it).
+#           "slider" and "lever" make it a slider, only on a "grid" page: a slider
+#           goes back to zero when released, a lever stays where it is. A slider
+#           has "axis" instead of "button" and "key", and its "game" is aforward
+#           (throttle), abackward (brake), clutch or trailerbrake.
+#   axis    axis number of a slider on the device, 1-8
 #   state   optional: telemetry value that lights the button up
 #   value   optional: telemetry value shown as a number
 

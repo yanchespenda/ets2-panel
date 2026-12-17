@@ -29,6 +29,10 @@ Protokol UDP:
 - Tombol (server -> plugin): 3 byte, `['B', index 0..63, 1=tekan / 0=lepas]`.
 - Fungsi (server -> plugin): `['F', 1=tekan / 0=lepas, nama...]`. Memakai nama,
   supaya server dan DLL beda versi tidak salah menekan fungsi.
+- Axis (server -> plugin): `['A', nilai 16 bit big-endian, nama...]`. Nama: `aforward`,
+  `abackward`, `clutch`, `trailerbrake`, atau `a1`-`a8` pada device biasa. Server
+  mengulang axis yang tidak nol tiap 250 ms; plugin mengembalikannya ke nol setelah
+  1 detik tanpa kabar, supaya gas tidak tertahan kalau server mati mendadak.
 
 ## Yang sudah dibuktikan
 
@@ -110,15 +114,27 @@ Dari source dan release `BrunnerInnovation/vJoy` 2.2.2.0 (Windows 10/11):
   `{8E31F76F-74C3-47F1-9550-E041EEDC5FBB}_is1`, biasanya `Program Files\vJoy\x64`.
 - `vJoyConfig.exe` adalah komponen opsional installer, butuh administrator, dan
   `vJoyConfig 1 -f -b 64` mengganti seluruh device 1.
+- Program yang membuka device belakangan membaca semua axis di tengah sampai ada
+  laporan baru, jadi axis vJoy dikirim berkala walaupun nol.
+- Kalau server dimatikan paksa, vJoy menahan posisi axis terakhir. Tidak ada
+  pengaman untuk ini.
 - Satu device hanya bisa dipakai satu program, jadi nomornya diatur lewat
   `vjoy_device`.
+
+## Fungsi analog
+
+Di `controls.sii`, yang jelas menerima nilai bertahap hanya `aforward`,
+`abackward`, `clutch`, dan `steering`. `trailerbrake` memakai nilai `semantical` apa
+adanya, jadi mungkin bertahap. Retarder hanya punya tombol per level. `steering`
+sengaja tidak dipasang di panel.
 
 ## Protokol WebSocket
 
 - Server -> panel: `{"t":"config","pages":[...]}` saat tersambung dan setiap kali
   editor menyimpan, telemetry apa
   adanya dari plugin, dan `{"t":"ping"}` tiap detik.
-- Panel -> server: `{"t":"down"|"up","id":"..."}` dan `{"t":"pong"}`.
+- Panel -> server: `{"t":"down"|"up","id":"..."}` `{"t":"set","id":"...","value":0..1}`
+  untuk slider, dan `{"t":"pong"}`.
 - Masing-masing sisi menganggap koneksi putus setelah 4 detik tanpa kabar.
   Server lalu melepas tombol yang masih ditahan oleh panel itu.
 

@@ -7,6 +7,7 @@ install on the phone.
 - **Speedometer:** speed, gear, RPM, fuel, speed limit and warning lights
 - **Controls:** cruise control, retarder, engine brake, air suspension, lights and
   more. Buttons light up to match the truck
+- **Sliders:** gradual throttle, brake, clutch or trailer brake, if you add them
 - **Customisable:** arrange your own tabs and buttons with an editor in the browser
 
 > **Status:** in development. Tested with a stand-in for the game, not yet in the
@@ -102,6 +103,22 @@ changes right away. The previous version is kept as `panel.toml.bak`.
 
 The editor deliberately does not open on a phone or another PC, because the panel
 has no password.
+
+### Sliders
+
+On a tab of the "Button grid" type, "+ Slider" adds a slider for the throttle, brake,
+clutch or trailer brake. Drag sideways on it; touching it does not change the value.
+Choose whether it goes back to zero when you let go or stays where it is.
+
+Every slider goes back to zero when the phone disconnects, the panel is closed or
+`ets2-panel` stops. With `vjoy` there is one exception: if `ets2-panel` is killed or
+crashes, Windows keeps the last position until you start it again. Do not use a
+throttle slider with `vjoy`.
+
+Sliders do not work with the `keyboard` backend. With `scs` and `vjoy`, bind the axis
+in the game's controls menu.
+
+### Other settings
 
 Other settings, such as `backend` and the address, are in `panel.toml` next to
 `ets2-panel.exe`. Restart after changing them. Each setting is explained in the
