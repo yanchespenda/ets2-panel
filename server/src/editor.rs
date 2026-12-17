@@ -4,7 +4,7 @@
 //! can change the buttons can, with the keyboard backend, type anything here.
 
 use crate::config::{self, Page};
-use crate::functions::FUNCTIONS;
+use crate::functions::{AXES, FUNCTIONS};
 use crate::server::{same_origin, App};
 use axum::extract::{ConnectInfo, Request, State};
 use axum::http::{header, StatusCode};
@@ -22,6 +22,7 @@ struct Layout {
     /// The built-in pages, to restore from.
     defaults: Vec<Page>,
     functions: &'static [&'static str],
+    axes: &'static [&'static str],
     on_off_keys: &'static [&'static str],
     number_keys: &'static [&'static str],
 }
@@ -52,6 +53,7 @@ async fn layout(State(app): State<Arc<App>>) -> Response {
             pages: config.pages,
             defaults: config::parse(config::DEFAULT)?.pages,
             functions: FUNCTIONS,
+            axes: AXES,
             on_off_keys: config::ON_OFF_KEYS,
             number_keys: config::NUMBER_KEYS,
         };
@@ -85,7 +87,7 @@ mod tests {
     #[test]
     fn everything_has_a_name_in_the_editor() {
         let page = include_str!("edit.html");
-        for name in FUNCTIONS.iter().chain(config::ON_OFF_KEYS).chain(config::NUMBER_KEYS) {
+        for name in FUNCTIONS.iter().chain(AXES).chain(config::ON_OFF_KEYS).chain(config::NUMBER_KEYS) {
             assert!(page.contains(&format!("    {name}: '")), "{name} has no description in edit.html");
         }
     }

@@ -4,10 +4,10 @@
 //!
 //! * Telemetry API: subscribes to a handful of truck channels and sends them
 //!   as one small JSON datagram to the panel server (UDP, localhost).
-//! * Input API: registers two virtual devices and feeds them with presses the
-//!   panel server sends over UDP. One has [`BUTTON_COUNT`] buttons that can be
-//!   bound in the game's controls menu; the other is connected directly to the
-//!   game functions in [`FUNCTIONS`].
+//! * Input API: registers virtual devices and feeds them with presses the
+//!   panel server sends over UDP. One has [`BUTTON_COUNT`] buttons and
+//!   [`AXIS_COUNT`] axes that can be bound in the game's controls menu; the
+//!   others are connected directly to the functions in [`FUNCTIONS`] and [`AXES`].
 //!
 //! Everything runs on the game's own callbacks. There are no threads and no
 //! blocking calls, and nothing here may panic: a panic would take the game
@@ -16,7 +16,7 @@
 pub mod functions;
 pub mod sdk;
 
-use functions::FUNCTIONS;
+use functions::{AXES, AXIS_COUNT, FUNCTIONS};
 use sdk::*;
 use std::collections::VecDeque;
 use std::ffi::{c_void, CStr, CString};
@@ -37,9 +37,20 @@ pub const BUTTON_PACKET: u8 = b'B';
 /// By name, so a server and plugin of different versions cannot mix them up.
 pub const FUNCTION_PACKET: u8 = b'F';
 
+/// First byte of an axis datagram: `[AXIS_PACKET, high, low, name...]`, where the
+/// name is one of [`AXES`], or `a1` to `a8` on the bindable device.
+pub const AXIS_PACKET: u8 = b'A';
+
+/// The server repeats every axis that is not zero. If it stops doing so it has
+/// died, and the truck must not keep accelerating.
+const AXIS_TIMEOUT: Duration = Duration::from_secs(1);
+
 /// Positions in [`Input::queues`], also passed to the game as callback context.
 const BUTTONS: usize = 0;
 const DIRECT: usize = 1;
+const PEDALS: usize = 2;
+/// On its own, so that the pedals work even if the game refuses this one.
+const TRAILER_BRAKE: usize = 3;
 /// A device the game does not read must not make its queue grow forever.
 const MAX_QUEUED: usize = 256;
 
@@ -108,8 +119,28 @@ struct Telemetry {
 
 struct Input {
     socket: UdpSocket,
-    /// Waiting presses per device: input index and state.
-    queues: [VecDeque<(u8, bool)>; 2],
+    /// Waiting changes per device: input index and value.
+    queues: [VecDeque<(u8, Value)>; 4],
+    /// Axes that are not zero: device, input index, and when last heard of.
+    active_axes: Vec<(usize, u8, Instant)>,
+}
+
+#[derive(Clone, Copy)]
+enum Value {
+    Pressed(bool),
+    Axis(f32),
+}
+
+/// Device and input index of an axis.
+fn find_axis(name: &[u8]) -> Option<(usize, u8)> {
+    if let [b'a', digit @ b'1'..=b'9'] = name {
+        let index = usize::from(digit - b'1');
+        return (index < AXIS_COUNT).then_some((BUTTONS, (BUTTON_COUNT + index) as u8));
+    }
+    match AXES.iter().position(|axis| axis.as_bytes() == name)? {
+        3 => Some((TRAILER_BRAKE, 0)),
+        index => Some((PEDALS, index as u8)),
+    }
 }
 
 static LOG: Mutex<scs_log_t> = Mutex::new(None);
@@ -355,6 +386,12 @@ impl Input {
             };
             let (device, index, pressed) = match buffer[..length] {
                 [BUTTON_PACKET, index, pressed] if usize::from(index) < BUTTON_COUNT => (BUTTONS, index, pressed),
+                [AXIS_PACKET, high, low, ref name @ ..] => {
+                    if let Some((device, index)) = find_axis(name) {
+                        self.set_axis(device, index, u16::from_be_bytes([high, low]));
+                    }
+                    continue;
+                }
                 [FUNCTION_PACKET, pressed, ref name @ ..] => {
                     match FUNCTIONS.iter().position(|f| f.as_bytes() == name) {
                         Some(index) => (DIRECT, index as u8, pressed),
@@ -363,9 +400,32 @@ impl Input {
                 }
                 _ => continue,
             };
-            if self.queues[device].len() < MAX_QUEUED {
-                self.queues[device].push_back((index, pressed != 0));
-            }
+            self.push(device, index, Value::Pressed(pressed != 0));
+        }
+    }
+
+    fn push(&mut self, device: usize, index: u8, value: Value) {
+        if self.queues[device].len() < MAX_QUEUED {
+            self.queues[device].push_back((index, value));
+        }
+    }
+
+    fn set_axis(&mut self, device: usize, index: u8, value: u16) {
+        self.active_axes.retain(|(d, i, _)| (*d, *i) != (device, index));
+        if value != 0 {
+            self.active_axes.push((device, index, Instant::now()));
+        }
+        // Only the newest position matters, and going back to zero must never be
+        // dropped because the queue is full.
+        let queue = &mut self.queues[device];
+        queue.retain(|(i, _)| *i != index);
+        queue.push_back((index, Value::Axis(f32::from(value) / f32::from(u16::MAX))));
+    }
+
+    fn release_silent_axes(&mut self) {
+        while let Some(at) = self.active_axes.iter().position(|(.., heard)| heard.elapsed() > AXIS_TIMEOUT) {
+            let (device, index, _) = self.active_axes[at];
+            self.set_axis(device, index, 0);
         }
     }
 }
@@ -382,12 +442,16 @@ unsafe extern "system" fn on_input_event(
     let Some(input) = guard.as_mut() else { return SCS_RESULT_NOT_FOUND };
     if flags & SCS_INPUT_EVENT_CALLBACK_FLAG_FIRST_IN_FRAME != 0 {
         input.drain_socket();
+        input.release_silent_axes();
     }
-    let Some((index, pressed)) = input.queues.get_mut(context as usize).and_then(VecDeque::pop_front) else {
+    let Some((index, change)) = input.queues.get_mut(context as usize).and_then(VecDeque::pop_front) else {
         return SCS_RESULT_NOT_FOUND;
     };
     let mut value = scs_input_event_value_t { _sizing: [0.0; 6] };
-    value.value_bool = u8::from(pressed);
+    match change {
+        Value::Pressed(pressed) => value.value_bool = u8::from(pressed),
+        Value::Axis(position) => value.value_float = position,
+    }
     // SAFETY: the game passes a valid, writable event structure.
     unsafe {
         event.write(scs_input_event_t { input_index: u32::from(index), value });
@@ -425,10 +489,13 @@ pub unsafe extern "system" fn scs_input_init(
     };
 
     if let Ok(mut guard) = INPUT.lock() {
-        *guard = Some(Input { socket, queues: Default::default() });
+        *guard = Some(Input { socket, queues: Default::default(), active_axes: Vec::new() });
     }
 
-    let buttons = (1..=BUTTON_COUNT).map(|n| (format!("b{n:02}"), format!("Button {n:02}"))).collect();
+    let buttons = (1..=BUTTON_COUNT)
+        .map(|n| (format!("b{n:02}"), format!("Button {n:02}"), SCS_VALUE_TYPE_BOOL))
+        .chain((1..=AXIS_COUNT).map(|n| (format!("a{n}"), format!("Axis {n}"), SCS_VALUE_TYPE_FLOAT)))
+        .collect();
     let result = unsafe {
         register(register_device, BUTTONS, SCS_INPUT_DEVICE_TYPE_GENERIC, c"ets2panel", c"ETS2 Panel", buttons)
     };
@@ -444,27 +511,30 @@ pub unsafe extern "system" fn scs_input_init(
         &format!("input device ready, {BUTTON_COUNT} buttons, listening on {INPUT_ADDR}"),
     );
 
-    // The buttons keep working if the game does not accept this one.
-    let functions = FUNCTIONS.iter().map(|f| (f.to_string(), f.to_string())).collect();
-    let result = unsafe {
-        register(
-            register_device,
-            DIRECT,
-            SCS_INPUT_DEVICE_TYPE_SEMANTICAL,
-            c"ets2panel_direct",
-            c"ETS2 Panel direct",
-            functions,
-        )
-    };
-    if result == SCS_RESULT_OK {
-        log(SCS_LOG_TYPE_MESSAGE, &format!("direct device ready, {} functions", FUNCTIONS.len()));
-    } else {
-        log(SCS_LOG_TYPE_ERROR, &format!("direct device registration failed: {result}; bind the buttons instead"));
+    // The buttons keep working if the game does not accept these.
+    let on_off = FUNCTIONS.iter().map(|f| (f.to_string(), f.to_string(), SCS_VALUE_TYPE_BOOL)).collect();
+    let axes = |names: &[&str]| names.iter().map(|a| (a.to_string(), a.to_string(), SCS_VALUE_TYPE_FLOAT)).collect();
+    let (pedals, trailer_brake) = AXES.split_at(3);
+    let direct: [(usize, &CStr, &CStr, &str, Vec<_>); 3] = [
+        (DIRECT, c"ets2panel_direct", c"ETS2 Panel direct", "direct", on_off),
+        (PEDALS, c"ets2panel_pedals", c"ETS2 Panel pedals", "pedals", axes(pedals)),
+        (TRAILER_BRAKE, c"ets2panel_trailer", c"ETS2 Panel trailer brake", "trailer brake", axes(trailer_brake)),
+    ];
+    for (queue, name, display_name, what, inputs) in direct {
+        let count = inputs.len();
+        let result = unsafe {
+            register(register_device, queue, SCS_INPUT_DEVICE_TYPE_SEMANTICAL, name, display_name, inputs)
+        };
+        if result == SCS_RESULT_OK {
+            log(SCS_LOG_TYPE_MESSAGE, &format!("{what} device ready, {count} functions"));
+        } else {
+            log(SCS_LOG_TYPE_ERROR, &format!("{what} device registration failed: {result}; bind it in the game instead"));
+        }
     }
     SCS_RESULT_OK
 }
 
-/// Registers a device of on/off inputs, given as (name, display name).
+/// Registers a device with inputs given as (name, display name, value type).
 ///
 /// # Safety
 /// `register_device` must be the function the game passed to `scs_input_init`.
@@ -474,21 +544,23 @@ unsafe fn register(
     type_: u32,
     name: &CStr,
     display_name: &CStr,
-    inputs: Vec<(String, String)>,
+    inputs: Vec<(String, String, scs_value_type_t)>,
 ) -> scs_result_t {
     // Names: lower-case letters, digits, underscore. Display names: letters,
     // digits, underscore, space, dot. All are fixed strings, so CString::new
     // cannot fail; the fallback keeps this panic-free anyway.
-    let names: Vec<(CString, CString)> = inputs
+    let names: Vec<(CString, CString, scs_value_type_t)> = inputs
         .into_iter()
-        .map(|(name, display)| (CString::new(name).unwrap_or_default(), CString::new(display).unwrap_or_default()))
+        .map(|(name, display, ty)| {
+            (CString::new(name).unwrap_or_default(), CString::new(display).unwrap_or_default(), ty)
+        })
         .collect();
     let inputs: Vec<scs_input_device_input_t> = names
         .iter()
-        .map(|(name, display)| scs_input_device_input_t {
+        .map(|(name, display, ty)| scs_input_device_input_t {
             name: name.as_ptr(),
             display_name: display.as_ptr(),
-            value_type: SCS_VALUE_TYPE_BOOL,
+            value_type: *ty,
             _padding: 0,
         })
         .collect();

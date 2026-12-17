@@ -246,3 +246,49 @@ async fn the_editor_changes_open_panels_and_is_only_for_this_pc() {
     assert_eq!(config["pages"][4]["title"], "My tab");
     assert_eq!(file(), before.replace("title = \"Other\"", "title = \"My tab\""));
 }
+
+/// A slider reaches the game in every way a pedal must also be let go of.
+#[tokio::test]
+async fn sliders_move_the_game_and_never_stay_pressed() {
+    let _ports = PORTS.lock().await;
+    for (backend, axis) in [("direct", "aforward"), ("scs", "Axis 2")] {
+        let temp = tempfile::tempdir().unwrap();
+        let exe = temp.path().join("ets2-panel.exe");
+        std::fs::copy(env!("CARGO_BIN_EXE_ets2-panel"), &exe).unwrap();
+        let config = format!(
+            "backend = \"{backend}\"\n[[page]]\ntitle = \"P\"\nlayout = \"grid\"\n\
+             [[page.button]]\nid = \"gas\"\nlabel = \"Gas\"\ngame = \"aforward\"\naxis = 2\nmode = \"lever\"\n"
+        );
+        std::fs::write(temp.path().join("panel.toml"), config).unwrap();
+        let (server_process, server) = start(&mut Command::new(&exe));
+        wait_for(&server, "http://localhost:25800");
+        let (_game, game) = start(Command::new(env!("CARGO")).args([
+            "run", "--locked", "-p", "ets2-panel-plugin", "--example", "fakegame", "--", "40",
+        ]));
+        wait_for(&game, "trailer brake device ready");
+        let at = |value: &str| format!("[game] {axis} = {value}");
+        let set = |value: f32| Message::text(serde_json::json!({ "t": "set", "id": "gas", "value": value }).to_string());
+
+        let mut ws = connect_async("ws://127.0.0.1:25800/ws").await.unwrap().0;
+        ws.send(set(0.25)).await.unwrap();
+        wait_for(&game, &at("0.25"));
+        // Held still for longer than the plugin's timeout, it keeps its value.
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert!(game.try_iter().all(|line| !line.contains(axis)));
+        ws.send(set(0.0)).await.unwrap();
+        wait_for(&game, &at("0.00"));
+
+        // The phone disconnects.
+        ws.send(set(1.0)).await.unwrap();
+        wait_for(&game, &at("1.00"));
+        drop(ws);
+        wait_for(&game, &at("0.00"));
+
+        // The server dies without a chance to clean up.
+        let mut ws = connect_async("ws://127.0.0.1:25800/ws").await.unwrap().0;
+        ws.send(set(0.5)).await.unwrap();
+        wait_for(&game, &at("0.50"));
+        drop(server_process);
+        wait_for(&game, &at("0.00"));
+    }
+}

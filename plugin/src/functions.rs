@@ -23,3 +23,10 @@ pub const FUNCTIONS: &[&str] = &[
     "cam1", "cam2", "cam3", "cam4", "cam5", "cam6", "cam7", "cam8", "camcycle", "lookleft", "lookright",
     "quickpark", "quicksave", "screenshot",
 ];
+
+/// Functions with a value from 0 to 1. The first three are pedals in
+/// `controls.sii`; that the trailer brake is gradual is an assumption.
+pub const AXES: &[&str] = &["aforward", "abackward", "clutch", "trailerbrake"];
+
+/// Axes on the bindable device, besides its buttons.
+pub const AXIS_COUNT: usize = 8;

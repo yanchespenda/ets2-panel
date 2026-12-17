@@ -2,6 +2,7 @@
 //! device enough buttons. Nothing happens without the user agreeing first.
 
 use crate::config::BUTTON_COUNT;
+use crate::functions::AXIS_COUNT;
 use crate::vjoy::{self, Driver, State};
 use sha2::{Digest, Sha256};
 use std::fs;
@@ -69,16 +70,16 @@ fn setup(system: &mut dyn System, device: u32) -> Result<String, String> {
     };
 
     let question = match system.state(&dll, device)? {
-        State::Ready(buttons) if buttons >= BUTTON_COUNT => return Ok(vjoy::describe(State::Ready(buttons), device)),
-        State::Ready(buttons) => format!(
-            "vJoy device {device} has {buttons} buttons; the panel needs {BUTTON_COUNT}.\n\
-             Changing that replaces the whole device, including any axes another program may use.\n\
+        state if is_enough(state) => return Ok(vjoy::describe(state, device)),
+        State::Ready { buttons, axes } => format!(
+            "vJoy device {device} has {buttons} buttons and {axes} axes; the panel needs {BUTTON_COUNT} and {AXIS_COUNT}.\n\
+             Changing that replaces the whole device, including any settings another program may use.\n\
              To keep it, answer no and set vjoy_device in panel.toml to another number.\n\
              Replace vJoy device {device}? (needs administrator rights)"
         ),
         State::Missing => format!(
             "vJoy device {device} does not exist yet.\n\
-             Create it with {BUTTON_COUNT} buttons? (needs administrator rights)"
+             Create it with {BUTTON_COUNT} buttons and {AXIS_COUNT} axes? (needs administrator rights)"
         ),
         state => return Err(vjoy::describe(state, device)),
     };
@@ -87,9 +88,13 @@ fn setup(system: &mut dyn System, device: u32) -> Result<String, String> {
     }
     system.configure(&dll, device)?;
     match system.state(&dll, device)? {
-        State::Ready(buttons) if buttons >= BUTTON_COUNT => Ok(vjoy::describe(State::Ready(buttons), device)),
+        state if is_enough(state) => Ok(vjoy::describe(state, device)),
         state => Err(format!("the change did not take effect: {}", vjoy::describe(state, device))),
     }
+}
+
+fn is_enough(state: State) -> bool {
+    matches!(state, State::Ready { buttons, axes } if buttons >= BUTTON_COUNT && axes >= AXIS_COUNT)
 }
 
 fn by_hand() -> String {
@@ -134,11 +139,11 @@ impl System for Windows {
                 tool.display()
             ));
         }
-        run_as_admin(&tool, &format!("{device} -f -b {BUTTON_COUNT}"))?;
+        run_as_admin(&tool, &format!("{device} -f -a x y z rx ry rz sl0 sl1 -b {BUTTON_COUNT}"))?;
         // The device disappears for a moment while the driver restarts.
         for _ in 0..10 {
             std::thread::sleep(Duration::from_millis(500));
-            if matches!(self.state(dll, device), Ok(State::Ready(buttons)) if buttons >= BUTTON_COUNT) {
+            if self.state(dll, device).is_ok_and(is_enough) {
                 break;
             }
         }
@@ -235,7 +240,7 @@ mod tests {
         fn configure(&mut self, _: &Path, device: u32) -> Result<(), String> {
             self.log.push(format!("configure {device}"));
             if self.configure_works {
-                self.state = State::Ready(BUTTON_COUNT);
+                self.state = State::Ready { buttons: BUTTON_COUNT, axes: AXIS_COUNT };
             }
             Ok(())
         }
@@ -247,7 +252,7 @@ mod tests {
 
     #[test]
     fn installs_and_configures_after_two_yeses() {
-        let mut pc = Fake::new(false, State::Ready(8), &[true, true]);
+        let mut pc = Fake::new(false, State::Ready { buttons: 8, axes: 8 }, &[true, true]);
         assert!(setup(&mut pc, 1).unwrap().contains("64 buttons"));
         assert_eq!(did(&pc), ["install", "configure 1"]);
         assert!(pc.log[0].contains(INSTALLER));
@@ -259,15 +264,15 @@ mod tests {
         assert!(setup(&mut pc, 1).unwrap_err().contains(PAGE));
         assert!(did(&pc).is_empty());
 
-        let mut pc = Fake::new(true, State::Ready(8), &[false]);
+        let mut pc = Fake::new(true, State::Ready { buttons: 8, axes: 8 }, &[false]);
         assert!(setup(&mut pc, 2).is_err());
         assert!(did(&pc).is_empty());
-        assert!(pc.log[0].contains("axes another program may use"));
+        assert!(pc.log[0].contains("settings another program may use"));
     }
 
     #[test]
     fn a_ready_device_is_left_alone() {
-        let mut pc = Fake::new(true, State::Ready(128), &[]);
+        let mut pc = Fake::new(true, State::Ready { buttons: 128, axes: 8 }, &[]);
         assert!(setup(&mut pc, 1).is_ok());
         assert!(pc.log.is_empty());
     }

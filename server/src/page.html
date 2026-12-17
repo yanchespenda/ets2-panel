@@ -76,6 +76,10 @@ h1{margin:0;font-family:var(--display);font-weight:600}
 .tile{display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding:14px;text-align:left}
 .tile span{font-size:15px;line-height:1.25}
 .tile b{font:700 24px var(--display);line-height:1}
+.slider{grid-column:span 2;overflow:hidden}
+.slider::before{content:"";position:absolute;inset:0;width:calc(var(--at,0) * 100%);background:var(--amber-bg);border-right:3px solid var(--amber);opacity:min(1,calc(var(--at,0) * 1000))}
+.slider>*{position:relative}
+.slider:active,.slider.down{transform:none}
 @media (prefers-reduced-motion:reduce){.b,.move,.card{transition:none}}
 </style>
 </head>
@@ -361,6 +365,14 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     old.close();
     tele = null;
     all('.down').forEach((el) => el.classList.remove('down'));
+    slides = new Map();
+    all('.slider').forEach((el) => {
+      // The server has let go of it.
+      el.dataset.at = 0;
+      el.style.setProperty('--at', 0);
+      el.setAttribute('aria-valuenow', 0);
+      el.lastElementChild.textContent = '0%';
+    });
     render();
     setTimeout(connect, 1000);
   }
@@ -376,6 +388,8 @@ h1{margin:0;font-family:var(--display);font-weight:600}
 
   // ------------------------------------------------------------------- buttons
 
+  const isSlider = (el) => el.classList.contains('slider');
+
   function down(el) {
     if (el.classList.contains('down') || !online()) return;
     el.classList.add('down');
@@ -387,18 +401,54 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     el.classList.remove('down');
     if (online()) ws.send(JSON.stringify({ t: 'up', id: el.dataset.id }));
   }
+
+  // Sliders move by how far the finger travels, not to where it lands, so
+  // touching one never makes the value jump.
+  let slides = new Map();    // element -> { x, from } while a finger is on it
+  function slideTo(el, value) {
+    value = clamp(value, 0, 1);
+    if (value === Number(el.dataset.at || 0) || !online()) return;
+    el.dataset.at = value;
+    el.style.setProperty('--at', value);
+    el.setAttribute('aria-valuenow', Math.round(value * 100));
+    el.lastElementChild.textContent = Math.round(value * 100) + '%';
+    ws.send(JSON.stringify({ t: 'set', id: el.dataset.id, value }));
+  }
+  function grab(el, event) {
+    if (slides.has(el) || !online()) return;
+    slides.set(el, { x: event.clientX, from: Number(el.dataset.at || 0) });
+    el.classList.add('down');
+  }
+  function drag(el, event) {
+    const start = slides.get(el);
+    if (start) slideTo(el, start.from + (event.clientX - start.x) / el.getBoundingClientRect().width);
+  }
+  function drop(el) {
+    if (!slides.delete(el)) return;
+    el.classList.remove('down');
+    if (el.dataset.mode === 'slider') slideTo(el, 0);
+  }
+  function letGoOfAll() {
+    all('.down').forEach((el) => { if (!isSlider(el)) up(el); });
+    all('.slider').forEach((el) => { drop(el); slideTo(el, 0); });
+  }
+
   const button = (event) => event.target.closest && event.target.closest('[data-id]');
 
   document.addEventListener('pointerdown', (event) => {
     const el = button(event);
     if (!el || event.button !== 0) return;
     el.setPointerCapture(event.pointerId); // the finger may slide off the button
-    down(el);
+    if (isSlider(el)) grab(el, event); else down(el);
+  });
+  document.addEventListener('pointermove', (event) => {
+    const el = button(event);
+    if (el && isSlider(el)) drag(el, event);
   });
   ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((name) => {
-    document.addEventListener(name, (event) => { const el = button(event); if (el) up(el); });
+    document.addEventListener(name, (event) => { const el = button(event); if (el) { if (isSlider(el)) drop(el); else up(el); } });
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) all('.down').forEach(up); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) letGoOfAll(); });
   document.addEventListener('contextmenu', (event) => event.preventDefault());
 
   document.addEventListener('click', (event) => {
@@ -413,7 +463,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
 
   // Called on every connect and every time the editor saves.
   function build(newPages) {
-    all('.down').forEach(up);
+    letGoOfAll();
     pages = newPages;
     buttons = {};
     pages.forEach((p) => p.buttons.forEach((b) => { buttons[b.id] = b; }));
@@ -440,6 +490,14 @@ h1{margin:0;font-family:var(--display);font-weight:600}
         const label = document.createElement('span');
         label.className = 'txt';
         tile.append(label, document.createElement('b'));
+        if (b.mode === 'slider' || b.mode === 'lever') {
+          tile.classList.add('slider');
+          tile.dataset.mode = b.mode;
+          tile.setAttribute('role', 'slider');
+          tile.setAttribute('aria-valuenow', 0);
+          tile.setAttribute('aria-label', b.label);
+          tile.lastElementChild.textContent = '0%';
+        }
         pane.appendChild(tile);
       });
       $('main').appendChild(pane);
@@ -485,7 +543,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
   function renderButtons() {
     all('[data-id]').forEach((el) => {
       const b = buttons[el.dataset.id];
-      if (!b) return;
+      if (!b || isSlider(el)) return;
       if (b.state) {
         el.classList.toggle(b.id === 'parking_brake' ? 'warn' : 'on', isOn(b));
         el.setAttribute('aria-pressed', isOn(b));

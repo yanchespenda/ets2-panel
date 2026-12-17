@@ -27,6 +27,8 @@ const TAP: Duration = Duration::from_millis(80);
 /// Both sides expect to hear from each other this often; a phone that drops off
 /// the Wi-Fi does not close its connection.
 const PING_INTERVAL: Duration = Duration::from_secs(1);
+/// Well within the plugin's timeout for axes.
+const AXIS_REPEAT: Duration = Duration::from_millis(250);
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(4);
 
 pub struct App {
@@ -43,6 +45,8 @@ pub struct App {
 enum ClientMessage {
     Down { id: String },
     Up { id: String },
+    /// A slider moved; from 0 to 1.
+    Set { id: String, value: f32 },
     Pong,
 }
 
@@ -72,6 +76,7 @@ pub async fn serve(config: Config, config_path: PathBuf) -> Result<(), String> {
         config_path,
     });
     tokio::spawn(receive_telemetry(udp, app.clone()));
+    tokio::spawn(repeat_axes(presses.clone()));
 
     let port = config.listen.port();
     if config.listen.ip().is_unspecified() {
@@ -129,6 +134,14 @@ fn lan_ip() -> Option<IpAddr> {
     Some(socket.local_addr().ok()?.ip())
 }
 
+async fn repeat_axes(presses: Arc<Presses>) {
+    let mut interval = tokio::time::interval(AXIS_REPEAT);
+    loop {
+        interval.tick().await;
+        presses.repeat_axes();
+    }
+}
+
 async fn receive_telemetry(udp: UdpSocket, app: Arc<App>) {
     let mut buffer = [0u8; 4096];
     loop {
@@ -169,7 +182,7 @@ async fn client(socket: WebSocket, app: Arc<App>) {
     let mut held = Vec::new();
     talk(socket, &app, &mut held).await;
     for button in held {
-        app.presses.release(&button);
+        app.presses.let_go(&button);
     }
 }
 
@@ -218,23 +231,27 @@ async fn send(socket: &mut WebSocket, message: &ServerMessage<'_>) -> Result<(),
 }
 
 fn handle(app: &App, text: &str, held: &mut Vec<Button>) {
-    let (id, pressed) = match serde_json::from_str(text) {
-        Ok(ClientMessage::Down { id }) => (id, true),
-        Ok(ClientMessage::Up { id }) => (id, false),
+    let (id, value) = match serde_json::from_str(text) {
+        Ok(ClientMessage::Down { id }) => (id, 1.0),
+        Ok(ClientMessage::Up { id }) => (id, 0.0),
+        Ok(ClientMessage::Set { id, value }) => (id, value),
         Ok(ClientMessage::Pong) => return,
         Err(error) => return eprintln!("ignored a message from the panel: {error}"),
     };
     // Looked up first: the editor may have changed or removed a held button.
     let held_at = held.iter().position(|b| b.id == id);
-    if let (false, Some(at)) = (pressed, held_at) {
-        return app.presses.release(&held.remove(at));
+    if value <= 0.0 {
+        if let Some(at) = held_at {
+            app.presses.let_go(&held.remove(at));
+        }
+        return;
     }
     let pages = app.pages.borrow().clone();
     let Some(button) = pages.iter().flat_map(|p| &p.buttons).find(|b| b.id == id) else {
         return eprintln!("ignored unknown button {id:?}");
     };
-    match (button.mode, pressed, held_at) {
-        (Mode::Tap, true, _) => {
+    match button.mode {
+        Mode::Tap => {
             app.presses.press(button);
             let (presses, button) = (app.presses.clone(), button.clone());
             tokio::spawn(async move {
@@ -242,11 +259,17 @@ fn handle(app: &App, text: &str, held: &mut Vec<Button>) {
                 presses.release(&button);
             });
         }
-        (Mode::Hold, true, None) => {
+        Mode::Hold if held_at.is_none() => {
             held.push(button.clone());
             app.presses.press(button);
         }
-        _ => {}
+        Mode::Hold => {}
+        Mode::Slider | Mode::Lever => {
+            if held_at.is_none() {
+                held.push(button.clone());
+            }
+            app.presses.slide(button, value);
+        }
     }
 }
 

@@ -2,9 +2,10 @@
 //! at run time, so the server starts without it when another backend is used.
 
 use crate::config::Button;
-use crate::input::{number, InputBackend};
+use crate::functions::AXIS_COUNT;
+use crate::input::{axis_number, number, InputBackend};
 use libloading::Library;
-use std::ffi::{c_int, c_uchar, c_uint};
+use std::ffi::{c_int, c_long, c_uchar, c_uint};
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -15,17 +16,25 @@ pub enum State {
     Missing,
     /// Another program is using the device.
     Busy,
-    /// The device can be used; it has this many buttons.
-    Ready(usize),
+    /// The device can be used.
+    Ready { buttons: usize, axes: usize },
 }
+
+/// HID usages of vJoy's axes: X, Y, Z, RX, RY, RZ and two sliders.
+const FIRST_AXIS: c_uint = 0x30;
+/// What SetAxis accepts.
+const AXIS_MIN: c_long = 1;
+const AXIS_MAX: c_long = 0x8000;
 
 pub struct Driver {
     enabled: unsafe extern "C" fn() -> c_int,
     status: unsafe extern "C" fn(c_uint) -> c_int,
     buttons: unsafe extern "C" fn(c_uint) -> c_int,
+    axis_exists: unsafe extern "C" fn(c_uint, c_uint) -> c_int,
     acquire: unsafe extern "C" fn(c_uint) -> c_int,
     relinquish: unsafe extern "C" fn(c_uint),
     set_button: unsafe extern "C" fn(c_int, c_uint, c_uchar) -> c_int,
+    set_axis: unsafe extern "C" fn(c_long, c_uint, c_uint) -> c_int,
     /// Keeps the functions above valid.
     _library: Library,
 }
@@ -41,9 +50,11 @@ impl Driver {
                 enabled: *library.get(b"vJoyEnabled\0").map_err(error)?,
                 status: *library.get(b"GetVJDStatus\0").map_err(error)?,
                 buttons: *library.get(b"GetVJDButtonNumber\0").map_err(error)?,
+                axis_exists: *library.get(b"GetVJDAxisExist\0").map_err(error)?,
                 acquire: *library.get(b"AcquireVJD\0").map_err(error)?,
                 relinquish: *library.get(b"RelinquishVJD\0").map_err(error)?,
                 set_button: *library.get(b"SetBtn\0").map_err(error)?,
+                set_axis: *library.get(b"SetAxis\0").map_err(error)?,
                 _library: library,
             })
         }
@@ -57,7 +68,12 @@ impl Driver {
             }
             // enum VjdStat: OWN, FREE, BUSY, MISS, UNKN
             match (self.status)(device) {
-                0 | 1 => State::Ready((self.buttons)(device).max(0) as usize),
+                0 | 1 => State::Ready {
+                    buttons: (self.buttons)(device).max(0) as usize,
+                    axes: (0..AXIS_COUNT as c_uint)
+                        .take_while(|axis| (self.axis_exists)(device, FIRST_AXIS + axis) != 0)
+                        .count(),
+                },
                 2 => State::Busy,
                 _ => State::Missing,
             }
@@ -68,17 +84,19 @@ impl Driver {
 pub struct VJoy {
     driver: Driver,
     device: u32,
+    axes: usize,
 }
 
 impl VJoy {
-    /// `needed` is the highest button number in use.
-    pub fn open(dll: &Path, device: u32, needed: usize) -> Result<Self, String> {
+    /// `buttons` and `axes` are the highest numbers in use.
+    pub fn open(dll: &Path, device: u32, buttons: usize, axes: usize) -> Result<Self, String> {
         let driver = Driver::load(dll)?;
         match driver.state(device) {
-            State::Ready(buttons) if buttons >= needed => {}
-            State::Ready(buttons) => {
+            State::Ready { buttons: b, axes: a } if b >= buttons && a >= axes => {}
+            State::Ready { buttons: b, axes: a } => {
                 return Err(format!(
-                    "vJoy device {device} has {buttons} buttons but panel.toml uses {needed}; run `ets2-panel vjoy setup`"
+                    "vJoy device {device} has {b} buttons and {a} axes, but panel.toml uses {buttons} and {axes}; \
+                     run `ets2-panel vjoy setup`"
                 ))
             }
             state => return Err(describe(state, device)),
@@ -87,7 +105,12 @@ impl VJoy {
         if unsafe { (driver.acquire)(device) } == 0 {
             return Err(format!("vJoy device {device} could not be taken over; is another program using it?"));
         }
-        Ok(Self { driver, device })
+        let vjoy = Self { driver, device, axes };
+        // vJoy starts axes in the middle, which would be a pedal half pressed.
+        for axis in vjoy.idle_axes() {
+            vjoy.move_axis(axis, 0)?;
+        }
+        Ok(vjoy)
     }
 }
 
@@ -110,6 +133,26 @@ impl InputBackend for VJoy {
             _ => Ok(()),
         }
     }
+
+    fn axis(&self, slider: &Button) -> Option<u16> {
+        axis_number(slider)
+    }
+
+    /// A program that opens the device later only sees positions sent after
+    /// that; until then it takes every axis to be in the middle.
+    fn idle_axes(&self) -> Vec<u16> {
+        (1..=self.axes as u16).collect()
+    }
+
+    fn move_axis(&self, number: u16, value: u16) -> Result<(), String> {
+        let position = AXIS_MIN + c_long::from(value) * (AXIS_MAX - AXIS_MIN) / c_long::from(u16::MAX);
+        let axis = FIRST_AXIS + c_uint::from(number) - 1;
+        // SAFETY: plain call without pointers.
+        match unsafe { (self.driver.set_axis)(position, self.device, axis) } {
+            0 => Err("vJoy refused the axis".into()),
+            _ => Ok(()),
+        }
+    }
 }
 
 pub fn describe(state: State, device: u32) -> String {
@@ -119,7 +162,9 @@ pub fn describe(state: State, device: u32) -> String {
         State::Busy => format!(
             "vJoy device {device} is used by another program; close it, or set vjoy_device in panel.toml to another number"
         ),
-        State::Ready(buttons) => format!("vJoy device {device} is ready, with {buttons} buttons"),
+        State::Ready { buttons, axes } => {
+            format!("vJoy device {device} is ready, with {buttons} buttons and {axes} axes")
+        }
     }
 }
 
@@ -147,8 +192,8 @@ mod tests {
     use super::*;
     use std::process::Command;
 
-    /// Stands in for vJoyInterface.dll. Device 1 has 8 buttons, 2 is busy,
-    /// 3 is missing. A button press is recorded in GetVJDStatus(100).
+    /// Stands in for vJoyInterface.dll. Device 1 has 8 buttons and 2 axes, 2 is
+    /// busy, 3 is missing. GetVJDStatus(100) returns the last call.
     const FAKE: &str = r#"
         use std::sync::atomic::{AtomicI32, Ordering::SeqCst};
         static LAST: AtomicI32 = AtomicI32::new(0);
@@ -157,6 +202,11 @@ mod tests {
             match id { 1 => 1, 2 => 2, 100 => LAST.load(SeqCst), _ => 3 }
         }
         #[no_mangle] pub extern "C" fn GetVJDButtonNumber(_: u32) -> i32 { 8 }
+        #[no_mangle] pub extern "C" fn GetVJDAxisExist(_: u32, axis: u32) -> i32 { (axis < 0x32) as i32 }
+        #[no_mangle] pub extern "C" fn SetAxis(value: std::ffi::c_long, _: u32, axis: u32) -> i32 {
+            LAST.store(axis as i32 * 100000 + value as i32, SeqCst);
+            1
+        }
         #[no_mangle] pub extern "C" fn AcquireVJD(_: u32) -> i32 { 1 }
         #[no_mangle] pub extern "C" fn RelinquishVJD(_: u32) { LAST.store(-1, SeqCst) }
         #[no_mangle] pub extern "C" fn SetBtn(on: i32, id: u32, button: u8) -> i32 {
@@ -174,17 +224,22 @@ mod tests {
         assert!(built.unwrap().success());
 
         let driver = Driver::load(&dll).unwrap();
-        assert_eq!(driver.state(1), State::Ready(8));
+        assert_eq!(driver.state(1), State::Ready { buttons: 8, axes: 2 });
         assert_eq!(driver.state(2), State::Busy);
         assert_eq!(driver.state(3), State::Missing);
 
-        let error = |device, needed| VJoy::open(&dll, device, needed).err().unwrap();
-        assert!(error(1, 9).contains("has 8 buttons but panel.toml uses 9"));
-        assert!(error(2, 1).contains("another program"));
-        assert!(error(3, 1).contains("does not exist"));
+        let error = |device, buttons, axes| VJoy::open(&dll, device, buttons, axes).err().unwrap();
+        assert!(error(1, 9, 0).contains("has 8 buttons and 2 axes, but panel.toml uses 9 and 0"));
+        assert!(error(1, 8, 3).contains("uses 8 and 3"));
+        assert!(error(2, 1, 0).contains("another program"));
+        assert!(error(3, 1, 0).contains("does not exist"));
 
         let recorded = || unsafe { (driver.status)(100) };
-        let vjoy = VJoy::open(&dll, 1, 8).unwrap();
+        let vjoy = VJoy::open(&dll, 1, 8, 2).unwrap();
+        assert_eq!(vjoy.idle_axes(), [1, 2]);
+        assert_eq!(recorded(), 0x31 * 100000 + 1);
+        vjoy.move_axis(1, u16::MAX).unwrap();
+        assert_eq!(recorded(), 0x30 * 100000 + 0x8000);
         vjoy.send(8, true).unwrap();
         assert_eq!(recorded(), 10108);
         vjoy.send(8, false).unwrap();

@@ -35,6 +35,7 @@ label small,.hint{font-weight:400;font-size:13px;color:var(--muted)}
 #tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .tile{min-height:92px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;overflow-wrap:anywhere}
 .tile small{color:var(--muted)}
+.tile.wide{grid-column:span 2}
 .tile.off{border-style:dashed;opacity:.55}
 .tile.drop{border-color:var(--green)}
 .tile.add{align-items:center;justify-content:center;border-style:dashed;color:var(--soft)}
@@ -188,6 +189,12 @@ label small,.hint{font-weight:400;font-size:13px;color:var(--muted)}
     screenshot: 'Screenshot',
    }
   };
+  const AXES = {
+    aforward: 'Throttle',
+    abackward: 'Brake',
+    clutch: 'Clutch',
+    trailerbrake: 'Trailer brake (gradual)',
+  };
   const KEYS = {
     parking_brake: 'Parking brake',
     engine_brake: 'Engine brake',
@@ -242,12 +249,15 @@ label small,.hint{font-weight:400;font-size:13px;color:var(--muted)}
     $('status').textContent = 'You have unsaved changes';
   }
 
+  const isSlider = (b) => b.mode === 'slider' || b.mode === 'lever';
+  const functionName = (b) => (isSlider(b) ? AXES : NAMES)[b.game] || b.game || 'No function';
+
   const everyButton = () => pages.flatMap((p) => p.buttons);
   const defaultPage = (layout) => data.defaults.find((p) => p.layout === layout);
 
-  function freeNumber() {
-    const used = new Set(everyButton().map((b) => b.button));
-    for (let n = 1; n <= 64; n++) if (!used.has(n)) return n;
+  function freeNumber(key = 'button', last = 64) {
+    const used = new Set(everyButton().map((b) => b[key]));
+    for (let n = 1; n <= last; n++) if (!used.has(n)) return n;
     return null;
   }
   function freeId(text) {
@@ -302,10 +312,10 @@ label small,.hint{font-weight:400;font-size:13px;color:var(--muted)}
 
     const tiles = p.buttons.map((b, i) => {
       const tile = make('button', {
-        type: 'button', className: 'tile' + (b === chosen ? ' on' : ''), draggable: grid,
+        type: 'button', className: 'tile' + (b === chosen ? ' on' : '') + (isSlider(b) ? ' wide' : ''), draggable: grid,
         onclick: () => { chosen = b; render(); }
       }, make('span', { textContent: b.label || '(no label)' }),
-        make('small', { textContent: NAMES[b.game] || b.game || 'No function' }));
+        make('small', { textContent: (isSlider(b) ? 'Slider: ' : '') + functionName(b) }));
       if (grid) {
         tile.ondragstart = (event) => { event.dataTransfer.setData('text/plain', String(i)); event.dataTransfer.effectAllowed = 'move'; };
         tile.ondragover = (event) => { event.preventDefault(); tile.classList.add('drop'); };
@@ -315,7 +325,8 @@ label small,.hint{font-weight:400;font-size:13px;color:var(--muted)}
       return tile;
     });
     if (grid) {
-      tiles.push(make('button', { type: 'button', className: 'tile add', textContent: '+ Button', onclick: addButton }));
+      tiles.push(make('button', { type: 'button', className: 'tile add', textContent: '+ Button', onclick: addButton }),
+        make('button', { type: 'button', className: 'tile add', textContent: '+ Slider', onclick: addSlider }));
     } else {
       const shown = new Set(p.buttons.map((b) => b.id));
       defaultPage(p.layout).buttons.filter((b) => !shown.has(b.id)).forEach((b) => tiles.push(make('button', {
@@ -326,8 +337,14 @@ label small,.hint{font-weight:400;font-size:13px;color:var(--muted)}
     $('tiles').replaceChildren(...tiles);
   }
 
+  function addSlider() {
+    add({ id: freeId('slider'), label: '', game: null, axis: freeNumber('axis', 8), mode: 'slider', fresh: true });
+  }
   function addButton() {
-    chosen = { id: freeId('button'), label: '', game: null, button: freeNumber(), key: null, mode: 'tap', state: null, value: null, fresh: true };
+    add({ id: freeId('button'), label: '', game: null, button: freeNumber(), key: null, mode: 'tap', state: null, value: null, fresh: true });
+  }
+  function add(button) {
+    chosen = button;
     pages[page].buttons.push(chosen);
     changed();
     render();
@@ -382,12 +399,15 @@ label small,.hint{font-weight:400;font-size:13px;color:var(--muted)}
     const at = p.buttons.indexOf(b);
     const update = (key) => (value) => { b[key] = value; changed(); renderTiles(); };
 
-    const functions = [option('', 'None'), ...Object.entries(FUNCTION_GROUPS).map(([label, names]) =>
+    const functions = isSlider(b) ? [option('', 'None'), ...data.axes.map((name) => option(name, AXES[name]))] : [option('', 'None'), ...Object.entries(FUNCTION_GROUPS).map(([label, names]) =>
       make('optgroup', { label }, ...Object.entries(names).map(([name, text]) => option(name, text))))];
     const pickFunction = (name) => {
       b.game = name;
       // New button: fill in the rest from the default button with this function.
-      if (b.fresh && name) {
+      if (b.fresh && name && isSlider(b)) {
+        b.label = AXES[name].replace(/ \(.*/, '');
+        b.id = freeId(b.label);
+      } else if (b.fresh && name) {
         const known = data.defaults.flatMap((d) => d.buttons).find((d) => d.game === name);
         b.label = known ? known.label : NAMES[name];
         b.id = freeId(b.label);
@@ -401,7 +421,13 @@ label small,.hint{font-weight:400;font-size:13px;color:var(--muted)}
     const lit = [option('', 'Never'), ...[...data.on_off_keys, ...data.number_keys].map((k) => option(k, KEYS[k]))];
     const numbers = [option('', 'None'), ...data.number_keys.map((k) => option(k, KEYS[k]))];
 
-    const parts = [
+    const parts = isSlider(b) ? [
+      make('h2', { textContent: 'Slider' }),
+      field('Game function', 'Used when backend = "direct".', choice('f-game', functions, b.game, pickFunction)),
+      field('Label', '', make('input', { id: 'f-label', value: b.label, oninput: (e) => { b.fresh = false; update('label')(e.target.value); } })),
+      field('When released', 'Either way it goes back to zero if the phone disconnects.', choice('f-mode', [option('slider', 'Goes back to zero'), option('lever', 'Stays where it is')], b.mode, update('mode'))),
+      field('Axis number', 'For the "scs" and "vjoy" backends, 1-8. The "keyboard" backend has no sliders.', make('input', { id: 'f-axis', type: 'number', min: 1, max: 8, value: b.axis || '', oninput: (e) => update('axis')(e.target.value === '' ? null : Number(e.target.value)) }))
+    ] : [
       make('h2', { textContent: 'Button' }),
       field('Game function', 'Used when backend = "direct".', choice('f-game', functions, b.game, pickFunction)),
       field('Label', '', make('input', { id: 'f-label', value: b.label, oninput: (e) => { b.fresh = false; update('label')(e.target.value); } })),
@@ -427,7 +453,7 @@ label small,.hint{font-weight:400;font-size:13px;color:var(--muted)}
         make('button', { type: 'button', textContent: '← Move', disabled: at === 0, onclick: () => move(at, at - 1) }),
         make('button', { type: 'button', textContent: 'Move →', disabled: at === p.buttons.length - 1, onclick: () => move(at, at + 1) })));
     }
-    parts.push(make('button', { type: 'button', className: 'danger', textContent: grid ? 'Delete button' : 'Hide button', onclick: () => {
+    parts.push(make('button', { type: 'button', className: 'danger', textContent: isSlider(b) ? 'Delete slider' : grid ? 'Delete button' : 'Hide button', onclick: () => {
       p.buttons.splice(at, 1);
       chosen = null;
       changed();

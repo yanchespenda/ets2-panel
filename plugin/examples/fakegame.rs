@@ -24,8 +24,8 @@ struct ChannelSub {
 
 static CHANNELS: Mutex<Vec<ChannelSub>> = Mutex::new(Vec::new());
 static EVENTS: Mutex<Vec<(scs_event_t, scs_telemetry_event_callback_t)>> = Mutex::new(Vec::new());
-/// Callback, context and input names of each registered device.
-static DEVICES: Mutex<Vec<(scs_input_event_callback_t, usize, Vec<String>)>> = Mutex::new(Vec::new());
+/// Callback, context and inputs (name and type) of each registered device.
+static DEVICES: Mutex<Vec<(scs_input_event_callback_t, usize, Vec<(String, scs_value_type_t)>)>> = Mutex::new(Vec::new());
 
 unsafe extern "system" fn log(level: i32, message: scs_string_t) {
     println!("[game log {level}] {}", CStr::from_ptr(message).to_string_lossy());
@@ -70,15 +70,15 @@ unsafe extern "system" fn register_device(device: *const scs_input_device_t) -> 
     let inputs = std::slice::from_raw_parts(device.inputs, device.input_count as usize);
     let names = inputs
         .iter()
-        .map(|input| CStr::from_ptr(input.display_name).to_string_lossy().into_owned())
+        .map(|input| (CStr::from_ptr(input.display_name).to_string_lossy().into_owned(), input.value_type))
         .collect::<Vec<_>>();
     println!(
         "[game] device '{}' ({}) registered with {} inputs, first '{}', last '{}'",
         CStr::from_ptr(device.display_name).to_string_lossy(),
         CStr::from_ptr(device.name).to_string_lossy(),
         names.len(),
-        names.first().map(String::as_str).unwrap_or("-"),
-        names.last().map(String::as_str).unwrap_or("-"),
+        names.first().map_or("-", |(name, _)| name),
+        names.last().map_or("-", |(name, _)| name),
     );
     DEVICES.lock().unwrap().push((device.input_event_callback, device.callback_context as usize, names));
     SCS_RESULT_OK
@@ -168,6 +168,7 @@ fn main() {
     let mut cruise_on = true;
     let mut on = vec!["truck.engine.enabled", "truck.electric.enabled", "truck.light.beam.low"];
     let mut paused = false;
+    let mut axes = std::collections::HashMap::new();
     while start.elapsed() < Duration::from_secs(seconds) {
         let t = start.elapsed().as_secs_f64();
         let pause = pause_at.is_some_and(|at| (at..at + 3).contains(&start.elapsed().as_secs()));
@@ -204,11 +205,19 @@ fn main() {
                 if result != SCS_RESULT_OK {
                     break;
                 }
+                let Some((name, ty)) = names.get(event.input_index as usize) else { continue };
+                if *ty == SCS_VALUE_TYPE_FLOAT {
+                    let value = unsafe { event.value.value_float };
+                    // The server repeats values; only show changes.
+                    if axes.insert(name.clone(), value) != Some(value) {
+                        println!("[game] {name} = {value:.2}");
+                    }
+                    continue;
+                }
                 let pressed = unsafe { event.value.value_bool } != 0;
-                let name = names.get(event.input_index as usize).map(String::as_str).unwrap_or("?");
                 println!("[game] {name} {}", if pressed { "DOWN" } else { "up" });
                 if pressed {
-                    match name {
+                    match name.as_str() {
                         "Button 01" | "retarderup" => retarder = (retarder + 1).min(3),
                         "Button 02" | "retarderdown" => retarder = retarder.saturating_sub(1),
                         "Button 04" | "cruiectrl" => cruise_on = !cruise_on,
