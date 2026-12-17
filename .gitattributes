@@ -1,0 +1,2 @@
+# The default panel.toml is built into the server, so it must be the same on every OS.
+* text=auto eol=lf
