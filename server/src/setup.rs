@@ -48,7 +48,9 @@ pub fn run(game_dir: Option<&Path>, config: &Path, source: &Path) -> Result<(), 
     println!("README.md lists which button is meant for what.");
 
     if install && ask("To check the connection, start the game, get in a truck and press Enter (s = skip): ")? != "s" {
-        doctor::run(game_dir, config, source);
+        if !doctor::run(game_dir, config, source, doctor::PATIENT) {
+            println!("To check again later, run `ets2-panel doctor` while the game is running; setup does not need repeating.");
+        }
     }
     println!("Setup is done. Start the panel by running ets2-panel.");
     Ok(())

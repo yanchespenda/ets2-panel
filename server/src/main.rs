@@ -78,7 +78,7 @@ fn run(mut args: Vec<String>) -> Result<bool, String> {
             println!("Set backend = \"vjoy\" in panel.toml to use it.");
         }
         ["vjoy", "status"] if game_dir.is_none() => vjoy_setup::status(config::load(&config)?.vjoy_device)?,
-        ["doctor"] => return Ok(doctor::run(game_dir, &config, &source)),
+        ["doctor"] => return Ok(doctor::run(game_dir, &config, &source, doctor::ONCE)),
         ["help" | "--help" | "-h"] => println!("{USAGE}"),
         _ => return Err(format!("unknown command\n\n{USAGE}")),
     }

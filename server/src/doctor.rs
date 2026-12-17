@@ -11,8 +11,14 @@ use std::time::Duration;
 
 type Check = Result<String, String>;
 
+/// How long to wait for telemetry, and how many times.
+pub const ONCE: (Duration, u32) = (Duration::from_secs(3), 1);
+/// For setup: the player still has to switch back to the game, which may send
+/// nothing while its window is in the background.
+pub const PATIENT: (Duration, u32) = (Duration::from_secs(10), 3);
+
 /// Prints every check; returns true if all of them passed.
-pub fn run(game_dir: Option<&Path>, config: &Path, source: &Path) -> bool {
+pub fn run(game_dir: Option<&Path>, config: &Path, source: &Path, wait: (Duration, u32)) -> bool {
     let mut checks = Vec::new();
     match game::find(game_dir, config) {
         Ok(games) if games.is_empty() => checks.push(("Game folder", Err("not found; pass it with --game-dir".into()))),
@@ -28,7 +34,7 @@ pub fn run(game_dir: Option<&Path>, config: &Path, source: &Path) -> bool {
         }
         Err(error) => checks.push(("Game folder", Err(error))),
     }
-    checks.push(("Telemetry", check_telemetry(TELEMETRY_ADDR)));
+    checks.push(("Telemetry", check_telemetry(TELEMETRY_ADDR, wait)));
     for (name, check) in &checks {
         match check {
             Ok(text) => println!("[ ok ] {name}: {text}"),
@@ -57,17 +63,22 @@ fn check_log(path: Option<PathBuf>) -> Check {
     }
 }
 
-fn check_telemetry(address: &str) -> Check {
+fn check_telemetry(address: &str, (wait, attempts): (Duration, u32)) -> Check {
     let socket = UdpSocket::bind(address).map_err(|e| match e.kind() {
         ErrorKind::AddrInUse => "not checked, ets2-panel is already running; close it and run doctor again".into(),
         _ => format!("cannot listen on {address}: {e}"),
     })?;
-    socket.set_read_timeout(Some(Duration::from_secs(3))).map_err(|e| e.to_string())?;
+    socket.set_read_timeout(Some(wait)).map_err(|e| e.to_string())?;
     let mut buffer = [0u8; 4096];
-    match socket.recv(&mut buffer) {
-        Ok(_) => Ok("received from the game".into()),
-        Err(_) => Err("nothing received in 3 seconds; is the game running?".into()),
+    for attempt in 1..=attempts {
+        if attempts > 1 {
+            println!("Waiting for telemetry, attempt {attempt} of {attempts}. Switch to the game and get in a truck...");
+        }
+        if socket.recv(&mut buffer).is_ok() {
+            return Ok("received from the game".into());
+        }
     }
+    Err(format!("nothing received in {} seconds; is the game running?", (wait * attempts).as_secs()))
 }
 
 #[cfg(windows)]
@@ -104,6 +115,22 @@ mod tests {
     fn telemetry_port_in_use_is_explained() {
         let taken = UdpSocket::bind("127.0.0.1:0").unwrap();
         let address = taken.local_addr().unwrap().to_string();
-        assert!(check_telemetry(&address).unwrap_err().contains("already running"));
+        assert!(check_telemetry(&address, ONCE).unwrap_err().contains("already running"));
+    }
+
+    #[test]
+    fn keeps_waiting_for_a_slow_game() {
+        let address = UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
+        let wait = Duration::from_millis(300);
+        assert!(check_telemetry(&address, (wait, 1)).unwrap_err().contains("is the game running"));
+
+        // Starts sending during the second attempt.
+        let target = address.clone();
+        let game = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(450));
+            UdpSocket::bind("127.0.0.1:0").unwrap().send_to(b"{}", target).unwrap();
+        });
+        assert!(check_telemetry(&address, (wait, 3)).is_ok());
+        game.join().unwrap();
     }
 }
