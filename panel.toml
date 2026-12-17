@@ -1,4 +1,5 @@
 # Pengaturan ETS2 Panel. Jalankan ulang ets2-panel setelah mengubah file ini.
+# Tombol lebih mudah diubah lewat http://localhost:25800/edit di PC ini.
 
 # Alamat yang didengarkan. 0.0.0.0 = bisa dibuka dari perangkat lain di jaringan.
 listen = "0.0.0.0:25800"

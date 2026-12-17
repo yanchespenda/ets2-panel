@@ -184,3 +184,65 @@ async fn keyboard_and_vjoy_are_chosen_in_the_config() {
         wait_for(&server, up);
     }
 }
+
+/// Sends a plain HTTP request; returns the status code and the body.
+fn http(address: &str, method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> (u16, String) {
+    use std::io::{Read, Write};
+    let mut stream = std::net::TcpStream::connect(address).unwrap();
+    let headers: String = headers.iter().map(|(name, value)| format!("{name}: {value}\r\n")).collect();
+    write!(stream, "{method} {path} HTTP/1.1\r\n{headers}Content-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len())
+        .unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+    (head.split(' ').nth(1).unwrap().parse().unwrap(), body.into())
+}
+
+#[tokio::test]
+async fn the_editor_changes_open_panels_and_is_only_for_this_pc() {
+    let _ports = PORTS.lock().await;
+    let temp = tempfile::tempdir().unwrap();
+    let exe = temp.path().join("ets2-panel.exe");
+    std::fs::copy(env!("CARGO_BIN_EXE_ets2-panel"), &exe).unwrap();
+    let (_server, server) = start(&mut Command::new(&exe));
+    wait_for(&server, "http://localhost:25800/edit");
+    let mut ws = connect_async("ws://127.0.0.1:25800/ws").await.unwrap().0;
+    receive(&mut ws, "config", |m| m["t"] == "config").await;
+
+    let local = "127.0.0.1:25800";
+    let host = ("Host", "localhost:25800");
+    assert_eq!(http(local, "GET", "/edit", &[host], "").0, 200);
+    let (status, layout) = http(local, "GET", "/edit/layout", &[host], "");
+    assert_eq!(status, 200);
+    let mut pages = serde_json::from_str::<Value>(&layout).unwrap()["pages"].clone();
+
+    // A rejected change reaches neither the file nor the panel.
+    let file = || std::fs::read_to_string(temp.path().join("panel.toml")).unwrap();
+    let before = file();
+    let mut wrong = pages.clone();
+    wrong[0]["buttons"][0]["button"] = 99.into();
+    let (status, error) = http(local, "PUT", "/edit/layout", &[host], &wrong.to_string());
+    assert!(status == 400 && error.contains("99"), "{status} {error}");
+
+    pages[4]["title"] = "Tab saya".into();
+    let change = pages.to_string();
+    // Another website, and a website whose name points to this PC.
+    let other_site = [host, ("Origin", "http://example.com")];
+    assert_eq!(http(local, "PUT", "/edit/layout", &other_site, &change).0, 403);
+    let rebound = [("Host", "example.com:25800"), ("Origin", "http://example.com:25800")];
+    assert_eq!(http(local, "PUT", "/edit/layout", &rebound, &change).0, 403);
+    // Another device, as far as one PC can imitate that: through its LAN address.
+    let route = std::net::UdpSocket::bind("0.0.0.0:0").unwrap();
+    if route.connect("8.8.8.8:80").is_ok() {
+        let lan = format!("{}:25800", route.local_addr().unwrap().ip());
+        assert_eq!(http(&lan, "GET", "/edit", &[("Host", &lan)], "").0, 403);
+        assert_eq!(http(&lan, "PUT", "/edit/layout", &[host], &change).0, 403);
+        assert_eq!(http(&lan, "GET", "/", &[("Host", &lan)], "").0, 200);
+    }
+    assert_eq!(file(), before);
+
+    assert_eq!(http(local, "PUT", "/edit/layout", &[host], &change), (200, String::new()));
+    let config = receive(&mut ws, "the new config", |m| m["t"] == "config").await;
+    assert_eq!(config["pages"][4]["title"], "Tab saya");
+    assert_eq!(file(), before.replace("title = \"Lainnya\"", "title = \"Tab saya\""));
+}

@@ -8,7 +8,7 @@ use std::fs;
 use std::io;
 use std::net::SocketAddr;
 use std::path::Path;
-use toml_edit::DocumentMut;
+use toml_edit::{value, ArrayOfTables, DocumentMut, Item, Table};
 
 /// Written when there is no config yet.
 pub const DEFAULT: &str = include_str!("../../panel.toml");
@@ -43,13 +43,13 @@ pub enum Backend {
     Vjoy,
 }
 
-/// Also sent to the browser.
+/// Also sent to the panel and the editor.
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Page {
     pub title: String,
     pub layout: Layout,
-    #[serde(default, rename(deserialize = "button", serialize = "buttons"))]
+    #[serde(default, rename(deserialize = "button", serialize = "buttons"), alias = "buttons")]
     pub buttons: Vec<Button>,
 }
 
@@ -68,21 +68,18 @@ pub struct Button {
     pub id: String,
     pub label: String,
     /// Game function for the "direct" backend, one of `FUNCTIONS`.
-    #[serde(skip_serializing)]
     pub game: Option<String>,
     /// Number shown in the game's controls menu, 1-64.
-    #[serde(skip_serializing)]
     pub button: Option<usize>,
     /// Key or combination for the "keyboard" backend; see `keyboard::parse`.
-    #[serde(skip_serializing)]
     pub key: Option<String>,
-    #[serde(default, skip_serializing)]
+    #[serde(default)]
     pub mode: Mode,
     pub state: Option<String>,
     pub value: Option<String>,
 }
 
-#[derive(Deserialize, Default, Clone, Copy, PartialEq, Debug)]
+#[derive(Deserialize, Serialize, Default, Clone, Copy, PartialEq, Debug)]
 #[serde(rename_all = "lowercase")]
 pub enum Mode {
     /// The server releases the button by itself.
@@ -126,11 +123,11 @@ impl Config {
 }
 
 /// Keys in the plugin's telemetry JSON (`CHANNELS` in `plugin/src/lib.rs`).
-const ON_OFF_KEYS: &[&str] = &[
+pub const ON_OFF_KEYS: &[&str] = &[
     "parking_brake", "engine_brake", "electric_on", "engine_on", "blinker_l", "blinker_r", "hazard",
     "parking_lights", "low_beam", "high_beam", "beacon", "wipers", "diff_lock", "lift_axle", "trailer_lift_axle",
 ];
-const NUMBER_KEYS: &[&str] = &[
+pub const NUMBER_KEYS: &[&str] = &[
     "speed_kmh", "rpm", "gear", "cruise_kmh", "speed_limit_kmh", "retarder", "air_pressure", "fuel", "aux_front",
     "aux_roof", "retarder_steps", "fuel_capacity",
 ];
@@ -163,10 +160,60 @@ pub fn document(path: &Path) -> Result<DocumentMut, String> {
 }
 
 /// Changes one setting and keeps the rest of the file, comments included.
-pub fn set(path: &Path, key: &str, value: &str) -> Result<(), String> {
+pub fn set(path: &Path, key: &str, text: &str) -> Result<(), String> {
     let mut document = document(path)?;
-    document[key] = toml_edit::value(value);
+    document[key] = value(text);
     fs::write(path, document.to_string()).map_err(|e| format!("cannot write {}: {e}", path.display()))
+}
+
+/// Replaces the pages and keeps the settings and comments above them. The old
+/// file is kept as `panel.toml.bak`. Returns the new config if it is valid;
+/// otherwise nothing is written.
+pub fn save_pages(path: &Path, pages: &[Page]) -> Result<Config, String> {
+    let mut document = document(path)?;
+    // The explanation of the fields sits above the first page.
+    let comment = document
+        .get("page")
+        .and_then(|pages| pages.as_array_of_tables()?.get(0)?.decor().prefix().cloned());
+    let mut tables: ArrayOfTables = pages.iter().map(page_table).collect();
+    if let (Some(first), Some(comment)) = (tables.get_mut(0), comment) {
+        first.decor_mut().set_prefix(comment);
+    }
+    document["page"] = Item::ArrayOfTables(tables);
+
+    let text = document.to_string();
+    let config = parse(&text)?;
+    if path.exists() {
+        let backup = path.with_extension("toml.bak");
+        fs::copy(path, &backup).map_err(|e| format!("cannot write {}: {e}", backup.display()))?;
+    }
+    fs::write(path, text).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    Ok(config)
+}
+
+fn page_table(page: &Page) -> Table {
+    let mut table = Table::new();
+    table["title"] = value(&page.title);
+    table["layout"] = value(format!("{:?}", page.layout).to_lowercase());
+    let buttons = page.buttons.iter().map(|button| {
+        let mut table = Table::new();
+        table["id"] = value(&button.id);
+        table["label"] = value(&button.label);
+        let mut set = |key: &str, item: Option<Item>| {
+            if let Some(item) = item {
+                table[key] = item;
+            }
+        };
+        set("game", button.game.as_ref().map(value));
+        set("button", button.button.map(|number| value(number as i64)));
+        set("key", button.key.as_ref().map(value));
+        set("mode", (button.mode == Mode::Hold).then(|| value("hold")));
+        set("state", button.state.as_ref().map(value));
+        set("value", button.value.as_ref().map(value));
+        table
+    });
+    table["button"] = Item::ArrayOfTables(buttons.collect());
+    table
 }
 
 /// Reads the config, creating the default one if there is none.
@@ -183,7 +230,7 @@ pub fn load(path: &Path) -> Result<Config, String> {
     parse(&text).map_err(|e| format!("{} is not valid:\n{e}", path.display()))
 }
 
-fn parse(text: &str) -> Result<Config, String> {
+pub fn parse(text: &str) -> Result<Config, String> {
     let config: Config = toml_edit::de::from_str(text).map_err(|e| e.to_string())?;
     let problems = problems(&config);
     if problems.is_empty() {
@@ -298,6 +345,33 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap(), DEFAULT);
         fs::write(&path, grid("")).unwrap();
         assert_eq!(load(&path).unwrap().pages.len(), 1);
+    }
+
+    #[test]
+    fn saving_unchanged_pages_changes_nothing() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("panel.toml");
+        let text = DEFAULT.replace("vjoy_device = 1", "vjoy_device = 3 # mine");
+        fs::write(&path, &text).unwrap();
+        save_pages(&path, &parse(&text).unwrap().pages).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    }
+
+    #[test]
+    fn invalid_pages_are_not_saved() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = temp.path().join("panel.toml");
+        fs::write(&path, DEFAULT).unwrap();
+        let mut pages = parse(DEFAULT).unwrap().pages;
+        pages[3].buttons[0].button = Some(99);
+        assert!(save_pages(&path, &pages).err().unwrap().contains("99"));
+        assert!(save_pages(&path, &[]).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), DEFAULT);
+
+        pages[3].buttons[0].button = Some(64);
+        save_pages(&path, &pages).unwrap();
+        assert_eq!(load(&path).unwrap().pages[3].buttons[0].button, Some(64));
+        assert_eq!(fs::read_to_string(temp.path().join("panel.toml.bak")).unwrap(), DEFAULT);
     }
 
     #[test]

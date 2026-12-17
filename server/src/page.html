@@ -112,7 +112,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
         <div><b>Tombol kontrol</b><span>Cruise control, rem, suspensi udara, lampu. Dikelompokkan per fungsi.</span></div>
       </button>
     </div>
-    <div style="font-size:13px;color:var(--muted)">Mode bisa diganti kapan saja lewat tombol Mode di pojok layar.</div>
+    <div style="font-size:13px;color:var(--muted)">Mode bisa diganti kapan saja lewat tombol Mode di pojok layar.<a id="edit" href="/edit" hidden style="color:var(--amber);margin-left:12px">Ubah tombol</a></div>
   </section>
 
   <!-- ============ Layar 2: speedometer ============ -->
@@ -411,8 +411,9 @@ h1{margin:0;font-family:var(--display);font-weight:600}
 
   // ----------------------------------------------------------------- tampilan
 
-  // Dipanggil setiap kali tersambung: config bisa berubah saat server dijalankan ulang.
+  // Dipanggil setiap kali tersambung dan setiap kali editor menyimpan.
   function build(newPages) {
+    all('.down').forEach(up);
     pages = newPages;
     buttons = {};
     pages.forEach((p) => p.buttons.forEach((b) => { buttons[b.id] = b; }));
@@ -605,6 +606,9 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     renderDash();
     renderControls();
   }
+
+  // Editor hanya bisa dibuka di PC yang menjalankan server.
+  $('edit').hidden = !['localhost', '127.0.0.1'].includes(location.hostname);
 
   // Skala layar 844x390 agar pas di jendela mana pun.
   function fit() {

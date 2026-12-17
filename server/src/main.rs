@@ -1,5 +1,6 @@
 mod config;
 mod doctor;
+mod editor;
 #[path = "../../plugin/src/functions.rs"]
 mod functions;
 mod game;
@@ -65,7 +66,7 @@ fn run(mut args: Vec<String>) -> Result<bool, String> {
     match args[..] {
         [] if game_dir.is_none() => {
             let runtime = tokio::runtime::Runtime::new().map_err(|e| e.to_string())?;
-            runtime.block_on(server::serve(config::load(&config)?))?;
+            runtime.block_on(server::serve(config::load(&config)?, config.clone()))?;
         }
         ["plugin", command @ ("install" | "uninstall" | "status")] => {
             plugin_command(command, game_dir, &config, &source)?;

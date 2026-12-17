@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ubah tombol - ETS2 Panel</title>
+<style>
+:root{
+  --ground:#0A0D12; --panel:#131820; --well:#0F141B; --raised:#1B222D; --line:#2A3340;
+  --text:#E8EDF4; --soft:#B7C2D2; --muted:#93A0B4; --amber:#FFB224; --amber-bg:#3A2A08;
+  --amber-text:#FFD27A; --green:#4ADE80; --red:#FF6B5E; --red-bg:#3B1512; --red-text:#FFB4AC;
+}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--ground);color:var(--text);font:15px/1.45 system-ui,"Segoe UI",sans-serif;display:flex;flex-direction:column}
+h1{font-size:20px;margin:0}
+h2{font-size:16px;margin:0}
+header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--ground);z-index:1}
+header #status{flex:1;color:var(--soft)}
+main{flex:1;display:grid;grid-template-columns:220px minmax(0,1fr) 340px;gap:16px;padding:16px 20px;align-items:start}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
+button,input,select{font:inherit;color:inherit;background:var(--raised);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px}
+button{cursor:pointer}
+button:hover:not(:disabled){border-color:var(--muted)}
+button:disabled{opacity:.4;cursor:default}
+button.main{background:var(--amber);border-color:var(--amber);color:#1A1200;font-weight:600}
+button.danger{color:var(--red-text)}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+input,select{width:100%}
+label{display:flex;flex-direction:column;gap:4px;font-weight:600;font-size:14px}
+label small,.hint{font-weight:400;font-size:13px;color:var(--muted)}
+.row{display:flex;gap:8px}
+.row>*{flex:1}
+#tabs button{text-align:left}
+.on{background:var(--amber-bg);border-color:var(--amber);color:var(--amber-text)}
+#tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.tile{min-height:92px;text-align:left;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;overflow-wrap:anywhere}
+.tile small{color:var(--muted)}
+.tile.off{border-style:dashed;opacity:.55}
+.tile.drop{border-color:var(--green)}
+.tile.add{align-items:center;justify-content:center;border-style:dashed;color:var(--soft)}
+#errors{margin:16px 20px 0;padding:12px 16px;border:1px solid var(--red);background:var(--red-bg);color:var(--red-text);border-radius:10px;white-space:pre-wrap}
+[hidden]{display:none!important}
+@media (max-width:1000px){main{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Ubah tombol</h1>
+  <div id="status" role="status"></div>
+  <button type="button" id="restore">Kembalikan default</button>
+  <button type="button" id="save" class="main" disabled>Simpan</button>
+</header>
+<div id="errors" role="alert" hidden></div>
+<main>
+  <section>
+    <h2>Tab</h2>
+    <div id="tabs" style="display:flex;flex-direction:column;gap:6px"></div>
+    <select id="add-tab" aria-label="Tambah tab"></select>
+  </section>
+  <section>
+    <h2 id="page-title"></h2>
+    <div class="hint" id="page-hint"></div>
+    <div id="tiles"></div>
+  </section>
+  <section id="form"></section>
+</main>
+<script>
+(function () {
+  'use strict';
+
+  // Keterangan untuk nama fungsi di controls.sii, sesuai plugin/src/functions.rs.
+  const FUNCTION_GROUPS = {
+   'Cruise control': {
+    cruiectrl: 'Cruise control nyala/mati',
+    cruiectrlinc: 'Cruise: tambah kecepatan',
+    cruiectrldec: 'Cruise: kurangi kecepatan',
+    cruiectrlres: 'Cruise: lanjutkan (resume)',
+    accmode: 'Cruise adaptif: ganti mode',
+   },
+   'Rem dan retarder': {
+    parkingbrake: 'Rem parkir',
+    trailerbrake: 'Rem trailer',
+    motorbrake: 'Engine brake',
+    engbraketog: 'Engine brake nyala/mati',
+    engbrakeup: 'Engine brake: naik',
+    engbrakedwn: 'Engine brake: turun',
+    engbrakeauto: 'Engine brake otomatis',
+    retarderup: 'Retarder: naik',
+    retarderdown: 'Retarder: turun',
+    retarder0: 'Retarder: mati',
+    retarder1: 'Retarder: level 1',
+    retarder2: 'Retarder: level 2',
+    retarder3: 'Retarder: level 3',
+    retarder4: 'Retarder: level 4',
+    retarder5: 'Retarder: level 5',
+    retarderauto: 'Retarder otomatis',
+   },
+   'Lampu': {
+    light: 'Lampu: ganti mode',
+    lightoff: 'Lampu: mati',
+    lightpark: 'Lampu: parkir',
+    lighton: 'Lampu: dekat',
+    hblight: 'Lampu jauh',
+    lighthorn: 'Kedip lampu jauh',
+    beacon: 'Beacon',
+    flasher4way: 'Hazard',
+    lblinker: 'Sein kiri',
+    lblinkerh: 'Sein kiri (tahan)',
+    rblinker: 'Sein kanan',
+    rblinkerh: 'Sein kanan (tahan)',
+   },
+   'Wiper dan klakson': {
+    wipers: 'Wiper: maju',
+    wipersback: 'Wiper: mundur',
+    wipers0: 'Wiper: mati',
+    wipers1: 'Wiper: level 1',
+    wipers2: 'Wiper: level 2',
+    wipers3: 'Wiper: level 3',
+    wipers4: 'Wiper: level 4',
+    horn: 'Klakson',
+    airhorn: 'Klakson angin',
+   },
+   'Suspensi dan as roda': {
+    frontsuspup: 'Suspensi depan: naik',
+    frontsuspdwn: 'Suspensi depan: turun',
+    rearsuspup: 'Suspensi belakang: naik',
+    rearsuspdwn: 'Suspensi belakang: turun',
+    trlrsuspup: 'Suspensi trailer: naik',
+    trlrsuspdwn: 'Suspensi trailer: turun',
+    suspreset: 'Suspensi: reset',
+    liftaxle: 'Lift axle truk',
+    liftaxlet: 'Lift axle trailer',
+    slideaxlefwd: 'Geser as trailer: maju',
+    slideaxlebwd: 'Geser as trailer: mundur',
+    slideaxleman: 'Geser as trailer: manual',
+    diflock: 'Diff lock',
+   },
+   'Mesin dan transmisi': {
+    engine: 'Mesin nyala/mati',
+    engineelect: 'Kelistrikan',
+    ignitionoff: 'Kunci kontak: mati',
+    ignitionon: 'Kunci kontak: nyala',
+    ignitionstrt: 'Kunci kontak: starter',
+    tranpwrmode: 'Mode tenaga transmisi',
+    gearup: 'Gigi naik',
+    geardown: 'Gigi turun',
+    geardrive: 'Transmisi: maju (D)',
+    gearreverse: 'Transmisi: mundur (R)',
+    gear0: 'Transmisi: netral (N)',
+   },
+   'Kabin dan bantuan': {
+    laneassist: 'Lane assist',
+    laneassmode: 'Lane assist: ganti mode',
+    lwinopen: 'Jendela kiri: buka',
+    lwinclose: 'Jendela kiri: tutup',
+    rwinopen: 'Jendela kanan: buka',
+    rwinclose: 'Jendela kanan: tutup',
+    showmirrors: 'Spion di layar',
+    display: 'Layar dashboard: ganti',
+    infotainment: 'Infotainment',
+    tripreset: 'Reset trip',
+   },
+   'Radio': {
+    radio: 'Radio',
+    radionext: 'Radio: berikutnya',
+    radioprev: 'Radio: sebelumnya',
+    radioup: 'Radio: volume naik',
+    radiodown: 'Radio: volume turun',
+   },
+   'Kamera': {
+    cam1: 'Kamera 1',
+    cam2: 'Kamera 2',
+    cam3: 'Kamera 3',
+    cam4: 'Kamera 4',
+    cam5: 'Kamera 5',
+    cam6: 'Kamera 6',
+    cam7: 'Kamera 7',
+    cam8: 'Kamera 8',
+    camcycle: 'Kamera: berikutnya',
+    lookleft: 'Lihat kiri',
+    lookright: 'Lihat kanan',
+   },
+   'Lainnya': {
+    attach: 'Sambung/lepas trailer',
+    activate: 'Aktifkan (Enter)',
+    quickpark: 'Parkir cepat',
+    quicksave: 'Simpan cepat',
+    screenshot: 'Screenshot',
+   }
+  };
+  const KEYS = {
+    parking_brake: 'Rem parkir',
+    engine_brake: 'Engine brake',
+    electric_on: 'Kelistrikan',
+    engine_on: 'Mesin',
+    blinker_l: 'Sein kiri',
+    blinker_r: 'Sein kanan',
+    hazard: 'Hazard',
+    parking_lights: 'Lampu parkir',
+    low_beam: 'Lampu dekat',
+    high_beam: 'Lampu jauh',
+    beacon: 'Beacon',
+    wipers: 'Wiper',
+    diff_lock: 'Diff lock',
+    lift_axle: 'Lift axle truk',
+    trailer_lift_axle: 'Lift axle trailer',
+    speed_kmh: 'Kecepatan (km/jam)',
+    rpm: 'RPM',
+    gear: 'Gigi',
+    cruise_kmh: 'Kecepatan cruise (km/jam)',
+    speed_limit_kmh: 'Batas kecepatan (km/jam)',
+    retarder: 'Level retarder',
+    air_pressure: 'Tekanan udara (psi)',
+    fuel: 'BBM (liter)',
+    aux_front: 'Lampu tambahan depan',
+    aux_roof: 'Lampu tambahan atap',
+    retarder_steps: 'Jumlah level retarder',
+    fuel_capacity: 'Kapasitas tangki (liter)',
+  };
+  const LAYOUTS = { grid: 'Petak tombol', cruise: 'Cruise control', brake: 'Rem', suspension: 'Suspensi udara' };
+  const NAMES = Object.assign({}, ...Object.values(FUNCTION_GROUPS));
+
+  const $ = (id) => document.getElementById(id);
+  const copy = (value) => JSON.parse(JSON.stringify(value));
+
+  let data = null;      // jawaban server: defaults, functions, ...
+  let pages = [];
+  let page = 0;         // tab yang dipilih
+  let chosen = null;    // tombol yang dipilih
+  let dirty = false;
+
+  // Elemen baru; isi properti seperti { className, textContent, onclick }.
+  function make(tag, props, ...children) {
+    const el = Object.assign(document.createElement(tag), props);
+    el.append(...children);
+    return el;
+  }
+
+  function changed() {
+    dirty = true;
+    $('save').disabled = false;
+    $('status').textContent = 'Ada perubahan yang belum disimpan';
+  }
+
+  const everyButton = () => pages.flatMap((p) => p.buttons);
+  const defaultPage = (layout) => data.defaults.find((p) => p.layout === layout);
+
+  function freeNumber() {
+    const used = new Set(everyButton().map((b) => b.button));
+    for (let n = 1; n <= 64; n++) if (!used.has(n)) return n;
+    return null;
+  }
+  function freeId(text) {
+    const base = text.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'tombol';
+    const used = new Set(everyButton().map((b) => b.id));
+    if (!used.has(base)) return base;
+    for (let n = 2; ; n++) if (!used.has(base + '_' + n)) return base + '_' + n;
+  }
+  // Tombol default yang dipasang lagi: nomornya bisa saja sudah dipakai.
+  function adopt(button) {
+    const b = copy(button);
+    if (everyButton().some((other) => other.button === b.button)) b.button = freeNumber();
+    return b;
+  }
+
+  // --------------------------------------------------------------- tab
+
+  function renderTabs() {
+    $('tabs').replaceChildren(...pages.map((p, i) => make('button', {
+      type: 'button', textContent: p.title || '(tanpa nama)', className: i === page ? 'on' : '',
+      onclick: () => { page = i; chosen = null; render(); }
+    })));
+    const missing = Object.keys(LAYOUTS).filter((l) => l === 'grid' || !pages.some((p) => p.layout === l));
+    $('add-tab').replaceChildren(make('option', { value: '', textContent: '+ Tambah tab...' }),
+      ...missing.map((l) => make('option', { value: l, textContent: LAYOUTS[l] })));
+  }
+  $('add-tab').onchange = (event) => {
+    const layout = event.target.value;
+    if (!layout) return;
+    const added = layout === 'grid' ? { title: 'Tab baru', layout, buttons: [] }
+      : { title: defaultPage(layout).title, layout, buttons: [] };
+    pages.push(added);
+    if (layout !== 'grid') {
+      const ids = new Set(everyButton().map((b) => b.id));
+      defaultPage(layout).buttons.filter((b) => !ids.has(b.id)).forEach((b) => added.buttons.push(adopt(b)));
+    }
+    page = pages.length - 1;
+    chosen = null;
+    changed();
+    render();
+  };
+
+  // -------------------------------------------------------------- petak
+
+  function renderTiles() {
+    const p = pages[page];
+    const grid = p.layout === 'grid';
+    $('page-title').textContent = p.title;
+    $('page-hint').textContent = grid
+      ? 'Klik tombol untuk mengubahnya. Seret untuk mengatur urutan.'
+      : 'Tab ini punya tampilan khusus: tombolnya bisa diubah atau disembunyikan, tapi letaknya tetap.';
+
+    const tiles = p.buttons.map((b, i) => {
+      const tile = make('button', {
+        type: 'button', className: 'tile' + (b === chosen ? ' on' : ''), draggable: grid,
+        onclick: () => { chosen = b; render(); }
+      }, make('span', { textContent: b.label || '(tanpa label)' }),
+        make('small', { textContent: NAMES[b.game] || b.game || 'Tanpa fungsi' }));
+      if (grid) {
+        tile.ondragstart = (event) => { event.dataTransfer.setData('text/plain', String(i)); event.dataTransfer.effectAllowed = 'move'; };
+        tile.ondragover = (event) => { event.preventDefault(); tile.classList.add('drop'); };
+        tile.ondragleave = () => tile.classList.remove('drop');
+        tile.ondrop = (event) => { event.preventDefault(); move(Number(event.dataTransfer.getData('text/plain')), i); };
+      }
+      return tile;
+    });
+    if (grid) {
+      tiles.push(make('button', { type: 'button', className: 'tile add', textContent: '+ Tombol', onclick: addButton }));
+    } else {
+      const shown = new Set(p.buttons.map((b) => b.id));
+      defaultPage(p.layout).buttons.filter((b) => !shown.has(b.id)).forEach((b) => tiles.push(make('button', {
+        type: 'button', className: 'tile off',
+        onclick: () => { chosen = adopt(b); p.buttons.push(chosen); changed(); render(); }
+      }, make('span', { textContent: b.label }), make('small', { textContent: 'Disembunyikan. Klik untuk menampilkan.' }))));
+    }
+    $('tiles').replaceChildren(...tiles);
+  }
+
+  function addButton() {
+    chosen = { id: freeId('tombol'), label: '', game: null, button: freeNumber(), key: null, mode: 'tap', state: null, value: null, fresh: true };
+    pages[page].buttons.push(chosen);
+    changed();
+    render();
+    $('f-game').focus();
+  }
+  function move(from, to) {
+    const list = pages[page].buttons;
+    if (!(from in list) || !(to in list) || from === to) return render();
+    list.splice(to, 0, list.splice(from, 1)[0]);
+    changed();
+    render();
+  }
+
+  // --------------------------------------------------------------- form
+
+  function field(label, hint, input) {
+    return make('label', {}, label, input, ...(hint ? [make('small', { textContent: hint })] : []));
+  }
+  function choice(id, options, value, onchange) {
+    const select = make('select', { id, onchange: () => onchange(select.value || null) }, ...options);
+    select.value = value || '';
+    return select;
+  }
+  const option = (value, textContent) => make('option', { value, textContent });
+
+  function renderForm() {
+    $('form').replaceChildren(...(chosen ? buttonForm(chosen) : pageForm(pages[page])));
+  }
+
+  function pageForm(p) {
+    const swap = (to) => { [pages[page], pages[to]] = [pages[to], pages[page]]; page = to; changed(); render(); };
+    return [
+      make('h2', { textContent: 'Tab' }),
+      field('Nama', '', make('input', { id: 'f-title', value: p.title, oninput: (e) => { p.title = e.target.value; changed(); renderTabs(); $('page-title').textContent = p.title; } })),
+      make('div', { className: 'hint', textContent: 'Jenis: ' + LAYOUTS[p.layout] }),
+      make('div', { className: 'row' },
+        make('button', { type: 'button', textContent: 'Naikkan', disabled: page === 0, onclick: () => swap(page - 1) }),
+        make('button', { type: 'button', textContent: 'Turunkan', disabled: page === pages.length - 1, onclick: () => swap(page + 1) })),
+      make('button', { type: 'button', className: 'danger', textContent: 'Hapus tab', disabled: pages.length === 1, onclick: () => {
+        if (p.buttons.length && !confirm('Hapus tab "' + p.title + '" beserta ' + p.buttons.length + ' tombolnya?')) return;
+        pages.splice(page, 1);
+        page = Math.max(0, page - 1);
+        changed();
+        render();
+      } })
+    ];
+  }
+
+  function buttonForm(b) {
+    const p = pages[page];
+    const grid = p.layout === 'grid';
+    const at = p.buttons.indexOf(b);
+    const update = (key) => (value) => { b[key] = value; changed(); renderTiles(); };
+
+    const functions = [option('', 'Tidak ada'), ...Object.entries(FUNCTION_GROUPS).map(([label, names]) =>
+      make('optgroup', { label }, ...Object.entries(names).map(([name, text]) => option(name, text))))];
+    const pickFunction = (name) => {
+      b.game = name;
+      // Tombol baru: isi sisanya dari tombol default dengan fungsi yang sama.
+      if (b.fresh && name) {
+        const known = data.defaults.flatMap((d) => d.buttons).find((d) => d.game === name);
+        b.label = known ? known.label : NAMES[name];
+        b.id = freeId(b.label);
+        b.mode = known ? known.mode : 'tap';
+        b.state = known ? known.state || null : null;
+      }
+      changed();
+      render();
+      $('f-game').focus();
+    };
+    const lit = [option('', 'Tidak menyala'), ...[...data.on_off_keys, ...data.number_keys].map((k) => option(k, KEYS[k]))];
+    const numbers = [option('', 'Tidak ada'), ...data.number_keys.map((k) => option(k, KEYS[k]))];
+
+    const parts = [
+      make('h2', { textContent: 'Tombol' }),
+      field('Fungsi game', 'Dipakai kalau backend = "direct".', choice('f-game', functions, b.game, pickFunction)),
+      field('Label', '', make('input', { id: 'f-label', value: b.label, oninput: (e) => { b.fresh = false; update('label')(e.target.value); } })),
+      field('Cara menekan', '', choice('f-mode', [option('tap', 'Tekan sebentar'), option('hold', 'Ditekan selama ditahan')], b.mode, update('mode'))),
+      field('Menyala saat aktif', '', choice('f-state', lit, b.state, update('state'))),
+      field('Tampilkan angka', '', choice('f-value', numbers, b.value, update('value'))),
+      field('Nomor tombol', 'Untuk backend "scs" dan "vjoy", 1-64.', make('input', { id: 'f-button', type: 'number', min: 1, max: 64, value: b.button || '', oninput: (e) => update('button')(e.target.value === '' ? null : Number(e.target.value)) })),
+      field('Tombol keyboard', 'Untuk backend "keyboard", misalnya k, F13, atau ctrl+k.', make('input', { id: 'f-key', value: b.key || '', oninput: (e) => update('key')(e.target.value.trim() || null) }))
+    ];
+    if (grid) {
+      const others = pages.map((other, i) => [other, i]).filter(([other, i]) => other.layout === 'grid' && i !== page);
+      if (others.length) {
+        parts.push(field('Pindahkan ke tab', '', choice('f-move', [option('', 'Tetap di sini'), ...others.map(([other, i]) => option(String(i), other.title))], '', (to) => {
+          if (to === null) return;
+          p.buttons.splice(at, 1);
+          page = Number(to);
+          pages[page].buttons.push(b);
+          changed();
+          render();
+        })));
+      }
+      parts.push(make('div', { className: 'row' },
+        make('button', { type: 'button', textContent: '← Geser', disabled: at === 0, onclick: () => move(at, at - 1) }),
+        make('button', { type: 'button', textContent: 'Geser →', disabled: at === p.buttons.length - 1, onclick: () => move(at, at + 1) })));
+    }
+    parts.push(make('button', { type: 'button', className: 'danger', textContent: grid ? 'Hapus tombol' : 'Sembunyikan tombol', onclick: () => {
+      p.buttons.splice(at, 1);
+      chosen = null;
+      changed();
+      render();
+    } }));
+    return parts;
+  }
+
+  function render() {
+    renderTabs();
+    renderTiles();
+    renderForm();
+  }
+
+  // ------------------------------------------------------------- simpan
+
+  function showErrors(text) {
+    $('errors').hidden = !text;
+    $('errors').textContent = text;
+    if (text) window.scrollTo(0, 0);
+  }
+
+  $('save').onclick = async () => {
+    const sent = pages.map((p) => ({ ...p, buttons: p.buttons.map(({ fresh, ...b }) => b) }));
+    const empty = sent.flatMap((p) => p.buttons).some((b) => !b.label.trim()) || sent.some((p) => !p.title.trim());
+    if (empty) return showErrors('Setiap tab perlu nama dan setiap tombol perlu label.');
+    $('save').disabled = true;
+    let response, text;
+    try {
+      response = await fetch('/edit/layout', { method: 'PUT', body: JSON.stringify(sent) });
+      text = await response.text();
+    } catch (error) {
+      $('save').disabled = false;
+      return showErrors('Server tidak menjawab. Pastikan ets2-panel masih jalan, lalu simpan lagi.');
+    }
+    if (!response.ok) {
+      $('save').disabled = false;
+      return showErrors('Belum disimpan:\n' + text);
+    }
+    showErrors('');
+    dirty = false;
+    everyButton().forEach((b) => { delete b.fresh; });
+    $('status').textContent = 'Tersimpan. Panel yang sedang terbuka sudah diperbarui.' + (text ? ' Catatan: ' + text : '');
+  };
+
+  $('restore').onclick = () => {
+    if (!confirm('Ganti semua tab dan tombol dengan bawaan? Belum berlaku sebelum disimpan.')) return;
+    pages = copy(data.defaults);
+    page = 0;
+    chosen = null;
+    changed();
+    render();
+  };
+
+  window.addEventListener('beforeunload', (event) => { if (dirty) event.preventDefault(); });
+
+  (async () => {
+    const response = await fetch('/edit/layout');
+    if (!response.ok) return showErrors(await response.text());
+    data = await response.json();
+    pages = copy(data.pages);
+    render();
+  })().catch(() => showErrors('Server tidak menjawab. Pastikan ets2-panel masih jalan, lalu muat ulang halaman.'));
+})();
+</script>
+</body>
+</html>

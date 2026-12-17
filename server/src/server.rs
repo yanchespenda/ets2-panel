@@ -2,6 +2,7 @@
 //! button presses in.
 
 use crate::config::{Button, Config, Mode, Page};
+use crate::editor;
 use crate::input::{self, Presses};
 use axum::extract::ws::{Message, Utf8Bytes, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
@@ -12,7 +13,8 @@ use axum::Router;
 use qrcode::render::unicode::Dense1x2;
 use serde::{Deserialize, Serialize};
 use std::io::IsTerminal;
-use std::net::IpAddr;
+use std::net::{IpAddr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::net::{TcpListener, UdpSocket};
@@ -27,11 +29,13 @@ const TAP: Duration = Duration::from_millis(80);
 const PING_INTERVAL: Duration = Duration::from_secs(1);
 const CLIENT_TIMEOUT: Duration = Duration::from_secs(4);
 
-struct App {
+pub struct App {
     /// Latest telemetry datagram. Slow clients skip to the newest one.
     telemetry: watch::Sender<Utf8Bytes>,
     presses: Arc<Presses>,
-    pages: Vec<Page>,
+    /// Replaced when the editor saves; every panel then gets the new ones.
+    pub pages: watch::Sender<Arc<Vec<Page>>>,
+    pub config_path: PathBuf,
 }
 
 #[derive(Deserialize)]
@@ -50,7 +54,7 @@ enum ServerMessage<'a> {
     Ping,
 }
 
-pub async fn serve(config: Config) -> Result<(), String> {
+pub async fn serve(config: Config, config_path: PathBuf) -> Result<(), String> {
     let udp = UdpSocket::bind(TELEMETRY_ADDR)
         .await
         .map_err(|e| format!("cannot listen on {TELEMETRY_ADDR} (is ets2-panel already running?): {e}"))?;
@@ -64,13 +68,15 @@ pub async fn serve(config: Config) -> Result<(), String> {
     let app = Arc::new(App {
         telemetry: watch::Sender::new(Utf8Bytes::default()),
         presses: presses.clone(),
-        pages: config.pages,
+        pages: watch::Sender::new(Arc::new(config.pages)),
+        config_path,
     });
     tokio::spawn(receive_telemetry(udp, app.clone()));
 
     let port = config.listen.port();
     if config.listen.ip().is_unspecified() {
         println!("Panel on this PC:  http://localhost:{port}");
+        println!("Change buttons:    http://localhost:{port}/edit");
         match lan_ip() {
             Some(ip) => {
                 let url = format!("http://{ip}:{port}");
@@ -85,7 +91,8 @@ pub async fn serve(config: Config) -> Result<(), String> {
         println!("Panel:  http://{}", config.listen);
     }
 
-    let router = Router::new().route("/", get(page)).route("/ws", get(upgrade)).with_state(app);
+    let router = Router::new().route("/", get(page)).route("/ws", get(upgrade)).merge(editor::routes()).with_state(app);
+    let router = router.into_make_service_with_connect_info::<SocketAddr>();
     let result = tokio::select! {
         result = axum::serve(listener, router) => result.map_err(|e| e.to_string()),
         () = closed_by_user() => Ok(()),
@@ -149,7 +156,7 @@ async fn upgrade(State(app): State<Arc<App>>, headers: HeaderMap, ws: WebSocketU
 
 /// Browsers let any website open a WebSocket to this PC. Only accept our own
 /// page, so other sites cannot press buttons.
-fn same_origin(headers: &HeaderMap) -> bool {
+pub fn same_origin(headers: &HeaderMap) -> bool {
     let text = |name| headers.get(name).and_then(|v| v.to_str().ok());
     match (text(header::ORIGIN), text(header::HOST)) {
         (None, _) => true, // not a browser
@@ -162,16 +169,15 @@ async fn client(socket: WebSocket, app: Arc<App>) {
     let mut held = Vec::new();
     talk(socket, &app, &mut held).await;
     for button in held {
-        app.presses.release(button);
+        app.presses.release(&button);
     }
 }
 
 /// Runs until the connection is closed or goes silent. `held` is what this
 /// client is still holding down.
-async fn talk<'a>(mut socket: WebSocket, app: &'a App, held: &mut Vec<&'a Button>) {
-    if send(&mut socket, &ServerMessage::Config { pages: &app.pages }).await.is_err() {
-        return;
-    }
+async fn talk(mut socket: WebSocket, app: &App, held: &mut Vec<Button>) {
+    let mut pages = app.pages.subscribe();
+    pages.mark_changed(); // send the current ones first
     let mut telemetry = app.telemetry.subscribe();
     let mut ping = tokio::time::interval(PING_INTERVAL);
     let mut last_heard = Instant::now();
@@ -180,6 +186,12 @@ async fn talk<'a>(mut socket: WebSocket, app: &'a App, held: &mut Vec<&'a Button
             changed = telemetry.changed() => {
                 let text = telemetry.borrow_and_update().clone();
                 if changed.is_err() || socket.send(Message::Text(text)).await.is_err() {
+                    return;
+                }
+            }
+            changed = pages.changed() => {
+                let pages = pages.borrow_and_update().clone();
+                if changed.is_err() || send(&mut socket, &ServerMessage::Config { pages: &pages }).await.is_err() {
                     return;
                 }
             }
@@ -205,17 +217,22 @@ async fn send(socket: &mut WebSocket, message: &ServerMessage<'_>) -> Result<(),
     socket.send(Message::Text(text.into())).await
 }
 
-fn handle<'a>(app: &'a App, text: &str, held: &mut Vec<&'a Button>) {
+fn handle(app: &App, text: &str, held: &mut Vec<Button>) {
     let (id, pressed) = match serde_json::from_str(text) {
         Ok(ClientMessage::Down { id }) => (id, true),
         Ok(ClientMessage::Up { id }) => (id, false),
         Ok(ClientMessage::Pong) => return,
         Err(error) => return eprintln!("ignored a message from the panel: {error}"),
     };
-    let Some(button) = app.pages.iter().flat_map(|p| &p.buttons).find(|b| b.id == id) else {
+    // Looked up first: the editor may have changed or removed a held button.
+    let held_at = held.iter().position(|b| b.id == id);
+    if let (false, Some(at)) = (pressed, held_at) {
+        return app.presses.release(&held.remove(at));
+    }
+    let pages = app.pages.borrow().clone();
+    let Some(button) = pages.iter().flat_map(|p| &p.buttons).find(|b| b.id == id) else {
         return eprintln!("ignored unknown button {id:?}");
     };
-    let held_at = held.iter().position(|b| b.id == id);
     match (button.mode, pressed, held_at) {
         (Mode::Tap, true, _) => {
             app.presses.press(button);
@@ -226,12 +243,8 @@ fn handle<'a>(app: &'a App, text: &str, held: &mut Vec<&'a Button>) {
             });
         }
         (Mode::Hold, true, None) => {
-            held.push(button);
+            held.push(button.clone());
             app.presses.press(button);
-        }
-        (Mode::Hold, false, Some(at)) => {
-            held.remove(at);
-            app.presses.release(button);
         }
         _ => {}
     }
