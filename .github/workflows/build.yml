@@ -47,6 +47,11 @@ jobs:
       - name: Smoke test plugin
         run: cargo run --release --locked -p ets2-panel-plugin --example fakegame -- 2
 
+      # Steam detection, plugin install, doctor, and loading the DLL.
+      - name: Check the built files
+        shell: pwsh
+        run: .github/windows-check.ps1
+
       - name: Package
         shell: pwsh
         run: |

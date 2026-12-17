@@ -134,4 +134,43 @@ mod tests {
             assert_eq!(parse(name), Ok(vec![*code]));
         }
     }
+
+    /// Asks Windows which key each code is. Only the codes that differ from a
+    /// plain typewriter key: those are the easy ones to get wrong.
+    #[cfg(windows)]
+    #[test]
+    fn windows_agrees_on_the_codes() {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{MapVirtualKeyW, MAPVK_VSC_TO_VK_EX};
+        let expected = (1..=24).map(|n| (format!("f{n}"), 0x6F + n)).chain(
+            [
+                ("pageup", 0x21), ("pagedown", 0x22), ("end", 0x23), ("home", 0x24), ("left", 0x25), ("up", 0x26),
+                ("right", 0x27), ("down", 0x28), ("insert", 0x2D), ("delete", 0x2E), ("numpad/", 0x6F),
+                ("numpadenter", 0x0D), ("shift", 0xA0), ("rshift", 0xA1), ("ctrl", 0xA2), ("rctrl", 0xA3),
+                ("alt", 0xA4), ("ralt", 0xA5),
+            ]
+            .map(|(name, vk)| (name.to_owned(), vk)),
+        );
+        for (name, vk) in expected {
+            let code = parse(&name).unwrap()[0];
+            // SAFETY: plain call without pointers.
+            assert_eq!(unsafe { MapVirtualKeyW(code.into(), MAPVK_VSC_TO_VK_EX) }, vk, "{name}");
+        }
+    }
+
+    /// Really presses keys, but only ones that do nothing by themselves.
+    #[cfg(windows)]
+    #[test]
+    fn presses_real_keys() {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+        // SAFETY: plain call without pointers.
+        let is_down = |vk| unsafe { GetAsyncKeyState(vk) } < 0;
+        for (name, vk) in [("f13", 0x7C), ("f24", 0x87), ("ctrl", 0xA2), ("rctrl", 0xA3)] {
+            let code = parse(name).unwrap()[0];
+            for pressed in [true, false] {
+                Keyboard.send(code, pressed).unwrap();
+                std::thread::sleep(std::time::Duration::from_millis(50));
+                assert_eq!(is_down(vk), pressed, "{name}");
+            }
+        }
+    }
 }
