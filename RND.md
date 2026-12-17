@@ -115,7 +115,8 @@ Dari source dan release `BrunnerInnovation/vJoy` 2.2.2.0 (Windows 10/11):
 
 ## Protokol WebSocket
 
-- Server -> panel: `{"t":"config","pages":[...]}` saat tersambung, telemetry apa
+- Server -> panel: `{"t":"config","pages":[...]}` saat tersambung dan setiap kali
+  editor menyimpan, telemetry apa
   adanya dari plugin, dan `{"t":"ping"}` tiap detik.
 - Panel -> server: `{"t":"down"|"up","id":"..."}` dan `{"t":"pong"}`.
 - Masing-masing sisi menganggap koneksi putus setelah 4 detik tanpa kabar.

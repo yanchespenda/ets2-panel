@@ -245,10 +245,11 @@ tidak muncul atau tidak bisa di-bind): jadikan vJoy atau keyboard sebagai defaul
       dengan fakegame, belum di game asli
 - [x] Dukungan ATS: deteksi Steam, plugin, `doctor`, dan panel dalam mil dan galon.
       Lolos dengan fakegame, belum di game asli
+- [x] Editor layout di browser (`/edit`): hanya dari PC yang menjalankan server.
+      Lolos di Chromium dengan mouse, belum dicoba di Windows
 - Bind otomatis dengan mengedit `controls.sii`: dibatalkan, sudah tidak perlu
   karena `direct` tidak memakai bind
 - Slider analog (axis `float` di Input API, axis vJoy)
-- Editor layout di browser
 - App Android native
 
 ## Keputusan terbuka

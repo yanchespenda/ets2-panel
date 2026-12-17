@@ -6,7 +6,7 @@ Simulator di layar HP atau tablet. Buka lewat browser, tanpa memasang aplikasi d
 - **Speedometer:** kecepatan, gigi, RPM, BBM, batas kecepatan, dan lampu indikator
 - **Tombol kontrol:** cruise control, retarder, engine brake, suspensi udara,
   lampu, dan lainnya. Tombol menyala mengikuti keadaan truk
-- **Bisa diatur:** tab, tombol, dan label ada di `panel.toml`
+- **Bisa diatur:** susun tab dan tombol sendiri lewat editor di browser
 
 > **Status:** masih pengembangan. Sudah diuji dengan game tiruan, belum di game
 > asli. Lihat Fase 5 di [PLAN.md](PLAN.md).
@@ -92,7 +92,16 @@ berbeda.
 
 ## Mengatur panel
 
-Ubah `panel.toml` di samping `ets2-panel.exe`, lalu jalankan ulang. Penjelasan
+Di PC yang menjalankan `ets2-panel`, buka <http://localhost:25800/edit>. Di sana
+Anda bisa menambah, mengubah, menyeret, dan menghapus tombol dan tab. Setelah
+disimpan, panel di HP langsung ikut berubah. Versi sebelumnya disimpan sebagai
+`panel.toml.bak`.
+
+Editor sengaja tidak bisa dibuka dari HP atau PC lain, karena panel tidak memakai
+password.
+
+Pengaturan lain, seperti `backend` dan alamat, ada di `panel.toml` di samping
+`ets2-panel.exe`. Jalankan ulang setelah mengubahnya. Penjelasan
 tiap pengaturan ada di dalam filenya. Kalau isinya salah, pesan saat start
 menunjukkan bagian yang perlu diperbaiki. Hapus filenya untuk kembali ke default.
 
@@ -138,7 +147,7 @@ Pakai "Reset tinggi" dan "Samakan: mati" untuk menyamakan lagi.
 ## Keamanan
 
 Panel tidak memakai password: siapa pun di jaringan yang sama bisa membukanya dan
-menekan tombol. Pakai di jaringan rumah. Untuk membatasi ke PC sendiri, isi
+menekan tombol, tapi tidak bisa mengubah tombolnya. Pakai di jaringan rumah. Untuk membatasi ke PC sendiri, isi
 `listen = "127.0.0.1:25800"`.
 
 Aturan TruckersMP soal plugin belum dicek. Cek dulu sebelum dipakai online.
