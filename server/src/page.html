@@ -381,7 +381,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
       const data = JSON.parse(event.data);
       if (data.t === 'ping') socket.send('{"t":"pong"}');
       else if (data.t === 'config') build(data.pages);
-      else if (data.t === 'tele') { tele = data; teleAt = heardAt; render(); }
+      else if (data.t === 'tele') { tele = data; teleAt = heardAt; renderSoon(); }
       else if (data.t === 'bye') { tele = null; render(); }
     };
     socket.onclose = () => { if (socket === ws) lost(); };
@@ -483,6 +483,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     const el = event.target.closest('[data-go],[data-page],[data-act]');
     if (!el) return;
     if (el.dataset.go) all('.view').forEach((v) => v.classList.toggle('show', v.id === 'v-' + el.dataset.go));
+    if (el.dataset.go) render();
     if (el.dataset.page) { page = Number(el.dataset.page); showPage(); }
     if (el.dataset.act) updateGuess(el.dataset.act);
   });
@@ -593,8 +594,8 @@ h1{margin:0;font-family:var(--display);font-weight:600}
   let frame = 0, frameAt = 0;
   function glide(now) {
     frame = 0;
-    if (!tele || !$('v-dash').classList.contains('show')) return;
-    const step = 1 - Math.exp(-clamp(now - frameAt, 0, 100) / GLIDE_MS);
+    if (!tele || !isOpen('dash')) return;
+    const step = 1 - Math.exp(-Math.max(now - frameAt, 0) / GLIDE_MS);
     frameAt = now;
     let moving = now < sweepAt + SWEEP_MS;
     [['speed', Math.abs(tele.speed_kmh), 0.05], ['rpm', tele.rpm, 1]].forEach(([key, target, close]) => {
@@ -606,7 +607,14 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     if (moving) frame = requestAnimationFrame(glide);
   }
   function startGlide() {
-    if (!tele) shown.speed = shown.rpm = 0;
+    if (!tele) {
+      shown.speed = shown.rpm = 0;
+    } else if (!isOpen('dash')) {
+      // So that the speedometer opens at the current speed.
+      shown.speed = Math.abs(tele.speed_kmh);
+      shown.rpm = tele.rpm;
+      return;
+    }
     if (frame) return;
     frameAt = performance.now();
     frame = requestAnimationFrame(glide);
@@ -696,8 +704,9 @@ h1{margin:0;font-family:var(--display);font-weight:600}
   function renderDash() {
     const t = tele || {};
     chooseCluster();
-    renderGauges();
     startGlide();
+    if (!isOpen('dash')) return;
+    renderGauges();
     renderLamps(t);
     if (moveCluster) return;
     const limit = speedIn(t.speed_limit_kmh);
@@ -776,13 +785,24 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     }[p.layout]());
   }
 
+  const isOpen = (view) => $('v-' + view).classList.contains('show');
+
   function render() {
     renderStatus();
     if (!pages.length) return;
     renderButtons();
     all('.u-speed').forEach((el) => put(el, speedUnit()));
     renderDash();
-    renderControls();
+    if (isOpen('ctrl')) renderControls();
+  }
+
+  // Telemetry can arrive faster than a slow phone draws. Drawing all of it would
+  // leave no time for the needles to move, so draw only the newest.
+  let waiting = false;
+  function renderSoon() {
+    if (waiting) return;
+    waiting = true;
+    requestAnimationFrame(() => { waiting = false; render(); });
   }
 
   // The editor only opens on the PC the server runs on.
