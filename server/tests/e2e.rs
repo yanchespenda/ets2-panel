@@ -100,6 +100,10 @@ async fn panel_and_game(backend: &str) {
     ws.send(Message::text("nonsense")).await.unwrap();
     send(&mut ws, "down", "no_such_button").await;
 
+    // The page chooses its instrument cluster by this.
+    let telemetry = receive(&mut ws, "telemetry", |m| m["t"] == "tele").await;
+    assert_eq!((&telemetry["brand"], &telemetry["automatic"]), (&"scania".into(), &true.into()));
+
     // Every button in the default config reaches the game, and the ones with a
     // state change it in the telemetry.
     let file: toml_edit::DocumentMut = std::fs::read_to_string(temp.path().join("panel.toml")).unwrap().parse().unwrap();

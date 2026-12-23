@@ -4,7 +4,8 @@ A button panel and speedometer for Euro Truck Simulator 2 and American Truck
 Simulator on your phone or tablet. It opens in the browser, so you do not have to
 install anything on the phone; there is an optional [Android app](#android-app).
 
-- **Speedometer:** speed, gear, RPM, fuel, speed limit and warning lights
+- **Speedometer:** looks like the digital instrument cluster of the truck you drive:
+  Scania, Volvo, DAF, MAN, Mercedes, Renault or Iveco. Tap a light to switch it
 - **Controls:** cruise control, retarder, engine brake, air suspension, lights and
   more. Buttons light up to match the truck
 - **Sliders:** gradual throttle, brake, clutch or trailer brake, if you add them
@@ -44,6 +45,19 @@ Close the game and the panel, extract the new zip to a new folder and run `setup
 again, so that the game gets the new plugin too. To keep your own tabs and buttons,
 copy your `panel.toml` from the old folder first; without it you get the new default
 ones.
+
+## Speedometer
+
+The panel picks the cluster by the brand of your truck and changes it when you switch
+trucks. It shows the newest digital cluster of that brand, also in an older truck that
+has round gauges in the game. The drawings follow photos of the real screens but are
+not exact copies. Other brands, and all trucks in ATS, get a general design.
+
+The lights at the top are buttons: indicators, parking lights, low and high beam,
+hazard lights, beacon, parking brake, engine brake, retarder down and up, cruise
+control and diff lock. They need the button with the same `id` in `panel.toml`; the
+default one has them all. Like the real screen, the cluster is dark while the truck's
+electricity is off.
 
 ## Android app
 
@@ -231,6 +245,10 @@ Start with `ets2-panel.exe doctor` while the game is running and the panel is cl
 **The panel looks cramped in the Android app**
 
 - Update "Android System WebView" and Chrome in the Play Store.
+
+**The speedometer does not look like my truck**
+
+- Run `setup` again after updating: an older plugin does not send the brand.
 
 **The panel says "No game"**
 

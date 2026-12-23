@@ -104,7 +104,7 @@ pub async fn serve(config: Config, config_path: PathBuf) -> Result<(), String> {
         println!("Panel:  http://{}", config.listen);
     }
 
-    let router = Router::new().route("/", get(page)).route("/ws", get(upgrade)).merge(editor::routes()).with_state(app);
+    let router = Router::new().route("/", get(page)).route("/clusters.js", get(clusters)).route("/ws", get(upgrade)).merge(editor::routes()).with_state(app);
     let router = router.into_make_service_with_connect_info::<SocketAddr>();
     let result = tokio::select! {
         result = axum::serve(listener, router) => result.map_err(|e| e.to_string()),
@@ -181,6 +181,10 @@ async fn receive_telemetry(udp: UdpSocket, app: Arc<App>) {
 
 async fn page() -> Html<&'static str> {
     Html(include_str!("page.html"))
+}
+
+async fn clusters() -> impl IntoResponse {
+    ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("clusters.js"))
 }
 
 async fn upgrade(State(app): State<Arc<App>>, headers: HeaderMap, ws: WebSocketUpgrade) -> Response {

@@ -190,6 +190,9 @@ Backend `direct` (uji ini dulu):
 - [ ] Tombol baru di tab Vehicle sampai HUD menjalankan fungsi yang benar
 - [ ] `setup` menerima telemetry dalam 3 x 10 detik setelah pindah ke game
 - [ ] Speedometer bergerak halus di HP
+- [ ] Klaster berganti sesuai merek truk: Scania, Volvo, DAF, MAN, Mercedes, Renault,
+      Iveco (`brand_id` di game belum dilihat langsung, namanya masih asumsi)
+- [ ] Lampu di speedometer bisa ditekan, dan sein berkedip seirama dengan game
 - [ ] Profil lama tetap mendukungnya (SDK menyebut `controls.sii` yang baru)
 - [ ] Baris `pedals device ready` dan `trailer brake device ready` muncul
 - [ ] Slider rem trailer bertahap, bukan hanya nyala/mati (asumsi), dan tidak
@@ -260,8 +263,9 @@ tidak muncul atau tidak bisa di-bind): jadikan vJoy atau keyboard sebagai defaul
 - [x] Slider analog: gas, rem, kopling, rem trailer. Lolos dengan fakegame dan di
       Chromium; axis vJoy asli terbukti di Windows lewat CI. Belum di game asli
 - [x] App Android (`android/`): WebView yang memuat panel dari server, mencari PC
-      otomatis, layar tetap menyala. Lolos di emulator Android 10 dan 16, belum di
-      HP sungguhan
+      otomatis, layar tetap menyala. Ditulis dengan Kotlin. Belum di HP sungguhan
+- [x] Klaster digital per merek truk dan lampu yang bisa ditekan di speedometer.
+      Lolos dengan fakegame di Chromium, belum di game asli
 - Bind otomatis dengan mengedit `controls.sii`: dibatalkan, sudah tidak perlu
   karena `direct` tidak memakai bind
 

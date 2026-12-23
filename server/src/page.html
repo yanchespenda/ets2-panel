@@ -21,7 +21,8 @@ html,body{height:100%}
 body{margin:0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;background:#05070A;color:var(--text);font-family:var(--body);display:flex;align-items:center;justify-content:center;overflow:hidden}
 /* Designed at 844x390 (a phone held sideways), then scaled to fit the window. */
 #stage{width:844px;height:390px;background:var(--ground);position:relative;transform-origin:center;flex-shrink:0}
-.view{position:absolute;inset:0;display:none}
+/* Not `inset`: the WebView of an old phone does not know it. */
+.view{position:absolute;top:0;right:0;bottom:0;left:0;display:none}
 .view.show{display:flex}
 h1{margin:0;font-family:var(--display);font-weight:600}
 .lbl{font-size:12px;font-weight:600;letter-spacing:.08em;color:var(--muted)}
@@ -46,8 +47,6 @@ h1{margin:0;font-family:var(--display);font-weight:600}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .bar{height:10px;background:var(--raised);border-radius:5px;overflow:hidden;display:flex}
 .bar>i{display:block;border-radius:5px}
-.chip{font:700 13px var(--display);letter-spacing:.06em;border:1.5px solid currentColor;border-radius:6px;padding:3px 7px;color:var(--off)}
-.tell{color:var(--off)}
 .live{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft)}
 .live i{width:8px;height:8px;border-radius:50%;background:var(--green)}
 
@@ -60,6 +59,22 @@ h1{margin:0;font-family:var(--display);font-weight:600}
 
 /* Speedometer */
 #v-dash{flex-direction:column;gap:8px;padding:14px 20px 16px}
+#lamps{display:flex;align-items:center}
+.lamp{width:43px;height:44px;padding:0;border:0;background:none;color:#4A586B;display:flex;align-items:center;justify-content:center;border-radius:8px;cursor:pointer;-webkit-tap-highlight-color:transparent;font:700 17px var(--display)}
+.lamp svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.lamp.down{background:var(--raised)}
+.lamp:focus-visible{outline:2px solid var(--amber);outline-offset:-2px}
+.offline .lamp{opacity:.4}
+/* The clusters of the truck brands. They are dark without electricity, like the real ones. */
+#cluster{display:none;position:absolute;left:0;top:46px;width:844px;height:344px;fill:#F2F6F8;font-family:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif}
+#cluster text{font-variant-numeric:tabular-nums}
+#v-dash.brand{padding:1px 12px 0;background:#000}
+#v-dash.brand .dash{display:none}
+#v-dash.brand .mode{border-color:transparent}
+#v-dash.brand #cluster{display:block;opacity:0;transition:opacity .25s}
+#v-dash.brand.power #cluster{opacity:1;transition:opacity .7s}
+#d-dark{display:none;position:absolute;left:0;right:0;top:200px;text-align:center;font-size:14px;color:#5B6878}
+#v-dash.brand:not(.power) #d-dark{display:block}
 .dash{flex:1;display:grid;grid-template-columns:200px minmax(0,1fr) 200px;gap:16px;align-items:center}
 .col{display:flex;flex-direction:column;gap:14px}
 .sep{border-top:1px solid var(--line);padding-top:10px}
@@ -78,10 +93,10 @@ h1{margin:0;font-family:var(--display);font-weight:600}
 .tile span{font-size:15px;line-height:1.25}
 .tile b{font:700 24px var(--display);line-height:1}
 .slider{grid-column:span 2;overflow:hidden}
-.slider::before{content:"";position:absolute;inset:0;width:calc(var(--at,0) * 100%);background:var(--amber-bg);border-right:3px solid var(--amber);opacity:min(1,calc(var(--at,0) * 1000))}
+.slider::before{content:"";position:absolute;top:0;right:0;bottom:0;left:0;width:calc(var(--at,0) * 100%);background:var(--amber-bg);border-right:3px solid var(--amber);opacity:min(1,calc(var(--at,0) * 1000))}
 .slider>*{position:relative}
 .slider:active,.slider.down{transform:none}
-@media (prefers-reduced-motion:reduce){.b,.move,.card{transition:none}}
+@media (prefers-reduced-motion:reduce){.b,.move,.card,#v-dash #cluster{transition:none}}
 </style>
 </head>
 <body>
@@ -102,7 +117,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
           <text x="66" y="76" text-anchor="middle" fill="#E8EDF4" font-family="Saira, Bahnschrift, sans-serif" font-weight="700" font-size="34">82</text>
           <text x="66" y="94" text-anchor="middle" fill="#93A0B4" font-size="11">km/h</text>
         </svg>
-        <div><b>Speedometer</b><span>Speed, gear, RPM, fuel and warning lights. Display only.</span></div>
+        <div><b>Speedometer</b><span>Speed, gear, RPM, fuel and warning lights, like in your truck. Tap a light to switch it.</span></div>
       </button>
       <button type="button" class="card" data-go="ctrl">
         <svg aria-hidden="true" width="132" height="120" viewBox="0 0 132 120" fill="none" style="flex-shrink:0">
@@ -126,18 +141,26 @@ h1{margin:0;font-family:var(--display);font-weight:600}
       <button type="button" class="b mode" data-go="home" style="background:var(--panel)">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>Mode
       </button>
-      <div class="row" style="gap:18px">
-        <svg class="tell" id="t-left" role="img" aria-label="Left indicator" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5l-7 7 7 7M4 12h16"/></svg>
-        <svg class="tell" id="t-low" role="img" aria-label="Low beam" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6a6 6 0 000 12c2 0 3-2.7 3-6s-1-6-3-6z"/><path d="M15 8l5 2M15 12l5 2M15 16l5 2"/></svg>
-        <svg class="tell" id="t-high" role="img" aria-label="High beam" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6a6 6 0 000 12c2 0 3-2.7 3-6s-1-6-3-6z"/><path d="M15 8h5M15 12h5M15 16h5"/></svg>
-        <svg class="tell" id="t-park" role="img" aria-label="Parking brake" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><path d="M10 15.5v-7h2.5a2 2 0 010 4H10"/><path d="M3.5 7a10 10 0 000 10M20.5 7a10 10 0 010 10"/></svg>
-        <div class="chip" id="t-ret">RET 0</div>
-        <div class="chip" id="t-cc">CC</div>
-        <div class="chip" id="t-diff">DIFF</div>
-        <svg class="tell" id="t-right" role="img" aria-label="Right indicator" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5l7 7-7 7M20 12H4"/></svg>
+      <div id="lamps">
+        <button type="button" class="lamp" id="t-left" data-id="blinker_l" aria-label="Left indicator"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M11 4l-8 8 8 8v-5h10V9H11z"/></svg></button>
+        <button type="button" class="lamp" id="t-parkl" data-id="parking_lights" aria-label="Parking lights"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8.5 7.5a4.5  4.5  0 000 9c1.3  0 2-2 2-4.5 s-.7-4.5-2-4.5 zM15.5  7.5 a4.5  4.5  0 010 9c-1.3  0-2-2-2-4.5 s.7-4.5  2-4.5 zM1 12h1.5 M21.5  12H23M1.5  7l1.5 .7 M22.5  7l-1.5 .7 M1.5  17l1.5-.7 M22.5  17l-1.5-.7 "/></svg></button>
+        <button type="button" class="lamp" id="t-low" data-id="low_beam" aria-label="Low beam"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6a6 6 0 000 12c2 0 3-2.7 3-6s-1-6-3-6z"/><path d="M15 8l5 2M15 12l5 2M15 16l5 2"/></svg></button>
+        <button type="button" class="lamp" id="t-high" data-id="high_beam" aria-label="High beam"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6a6 6 0 000 12c2 0 3-2.7 3-6s-1-6-3-6z"/><path d="M15 8h5M15 12h5M15 16h5"/></svg></button>
+        <button type="button" class="lamp" id="t-hazard" data-id="hazard" aria-label="Hazard lights"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3.5L22 20.5H2zM12 10l4.2 7.2H7.8z"/></svg></button>
+        <button type="button" class="lamp" id="t-beacon" data-id="beacon" aria-label="Beacon"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 19v-6a5 5 0 0110 0v6zM5 19h14M12 2v3M4 5l2 2M20 5l-2 2M12 13v3"/></svg></button>
+        <button type="button" class="lamp" id="t-park" data-id="parking_brake" aria-label="Parking brake"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M3.5 6.5a10 10 0 000 11M20.5 6.5a10 10 0 010 11"/><path d="M10.5 15.5v-7h2a2 2 0 010 4h-2"/></svg></button>
+        <button type="button" class="lamp" id="t-engine" data-id="engine_brake" aria-label="Engine brake"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9h3l1.5-2H16l2 3v7H9l-2-2H4v-5h2M10 4.5h5M12.5 4.5V7M21 10v7"/></svg></button>
+        <button type="button" class="lamp" id="t-retdown" data-id="retarder_down" aria-label="Retarder down"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M3.5 6.5a10 10 0 000 11M20.5 6.5a10 10 0 010 11"/><path d="M9 12h6"/></svg></button>
+        <div id="t-ret" role="img" class="lamp" style="width:20px;cursor:default">0</div>
+        <button type="button" class="lamp" id="t-retup" data-id="retarder_up" aria-label="Retarder up"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><path d="M3.5 6.5a10 10 0 000 11M20.5 6.5a10 10 0 010 11"/><path d="M9 12h6M12 9v6"/></svg></button>
+        <button type="button" class="lamp" id="t-cc" data-id="cruise" aria-label="Cruise control"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5.5 18.5a9 9 0 1113 0M12 13l4-4"/><circle cx="12" cy="13" r="1.5" fill="currentColor"/><path d="M2 8l3 1.5"/></svg></button>
+        <button type="button" class="lamp" id="t-diff" data-id="diff_lock" aria-label="Diff lock"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3v5M5 16v5M19 3v5M19 16v5M5 5.5h14M5 18.5h14M12 5.5v3M12 15.5v3M9 9l6 6M15 9l-6 6"/></svg></button>
+        <button type="button" class="lamp" id="t-right" data-id="blinker_r" aria-label="Right indicator"><svg aria-hidden="true" viewBox="0 0 24 24"><path fill="currentColor" d="M13 4l8 8-8 8v-5H3V9h10z"/></svg></button>
       </div>
-      <div class="live" style="width:96px;justify-content:flex-end"><i></i><span></span></div>
+      <div class="live" style="width:78px;justify-content:flex-end"><i></i><span></span></div>
     </div>
+    <svg id="cluster" viewBox="0 0 844 344" role="img" aria-label="Instrument cluster"></svg>
+    <div id="d-dark"></div>
     <div class="dash">
       <div class="col">
         <div class="between" style="background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px">
@@ -156,7 +179,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
           <circle id="d-arc" cx="140" cy="140" r="118" stroke="#FFB224" stroke-width="14" stroke-linecap="round" stroke-dasharray="350.7 1000" transform="rotate(135 140 140)"/>
           <circle id="d-mark" cx="232.9" cy="67.2" r="6" fill="#0A0D12" stroke="#FF6B5E" stroke-width="3"/>
         </svg>
-        <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:22px">
+        <div style="position:absolute;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding-top:22px">
           <div class="num" id="d-speed" style="font-size:104px;line-height:.9;letter-spacing:-.02em" aria-live="off">--</div>
           <div style="font-size:14px;font-weight:500;color:var(--muted);margin-top:6px" class="u-speed">km/h</div>
         </div>
@@ -294,6 +317,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
   </section>
 </div>
 
+<script src="/clusters.js"></script>
 <script>
 (function () {
   'use strict';
@@ -395,7 +419,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
   const isSlider = (el) => el.classList.contains('slider');
 
   function down(el) {
-    if (el.classList.contains('down') || !online()) return;
+    if (el.classList.contains('down') || !online() || !buttons[el.dataset.id]) return;
     el.classList.add('down');
     ws.send(JSON.stringify({ t: 'down', id: el.dataset.id }));
     if (tele && !tele.paused) updateGuess(el.dataset.id);
@@ -509,7 +533,8 @@ h1{margin:0;font-family:var(--display);font-weight:600}
 
     all('[data-id]').forEach((el) => {
       const b = buttons[el.dataset.id];
-      el.hidden = !b;
+      // A light still shows its state when its button is not in the config.
+      el.hidden = !b && !el.classList.contains('lamp');
       if (!b) return;
       const label = el.querySelector('.txt');
       if (label) label.textContent = b.label; else el.setAttribute('aria-label', b.label);
@@ -571,7 +596,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     if (!tele || !$('v-dash').classList.contains('show')) return;
     const step = 1 - Math.exp(-clamp(now - frameAt, 0, 100) / GLIDE_MS);
     frameAt = now;
-    let moving = false;
+    let moving = now < sweepAt + SWEEP_MS;
     [['speed', Math.abs(tele.speed_kmh), 0.05], ['rpm', tele.rpm, 1]].forEach(([key, target, close]) => {
       const left = target - shown[key];
       if (Math.abs(left) > close) moving = true;
@@ -587,7 +612,53 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     frame = requestAnimationFrame(glide);
   }
 
+  // The cluster of the truck's brand. ATS has other trucks and shows miles, so
+  // that keeps the general design, as does any brand without a cluster.
+  let brand = '', moveCluster = null;
+  // Switching on the electricity runs the needles over the whole scale once.
+  const SWEEP_MS = 1500;
+  let powered = null, sweepAt = -SWEEP_MS;
+  function chooseCluster() {
+    if (!tele) return; // keep the last one while the game is away
+    const wanted = tele.ats ? '' : tele.brand || '';
+    if (wanted !== brand) {
+      brand = wanted;
+      moveCluster = window.createCluster(brand, $('cluster'));
+      $('v-dash').classList.toggle('brand', !!moveCluster);
+    }
+    if (tele.electric_on && powered === false && !matchMedia('(prefers-reduced-motion:reduce)').matches) sweepAt = performance.now();
+    powered = tele.electric_on;
+  }
+  function renderCluster() {
+    const t = tele;
+    $('v-dash').classList.toggle('power', !!(t && t.electric_on));
+    text('d-dark', !t ? 'Game not connected' : t.electric_on ? '' : "The truck's electricity is off");
+    if (!t || !t.electric_on) return;
+    const part = clamp((performance.now() - sweepAt) / SWEEP_MS, 0, 1);
+    const sweep = Math.sin(part * Math.PI);
+    const time = t.game_minutes % 1440;
+    moveCluster({
+      speed: shown.speed,
+      needle: Math.max(shown.speed, sweep * 120),
+      rpm: Math.max(shown.rpm, sweep * 3000),
+      limit: speedIn(t.speed_limit_kmh),
+      cruise: speedIn(t.cruise_kmh),
+      gear: gearName(t),
+      auto: t.automatic,
+      fuel: t.fuel_capacity > 0 ? clamp(t.fuel / t.fuel_capacity, 0, 1) : 0,
+      adblue: t.adblue_capacity > 0 ? clamp(t.adblue / t.adblue_capacity, 0, 1) : 0,
+      use: t.l_per_100km.toFixed(1),
+      range: num(t.range_km),
+      odo: num(t.odometer_km),
+      water: Math.round(t.water_temp),
+      bar: t.air_pressure * 0.0689476,
+      clock: String(Math.floor(time / 60)).padStart(2, '0') + ':' + String(time % 60).padStart(2, '0')
+    });
+  }
+  const gearName = (t) => t.gear > 0 ? String(t.gear) : t.gear < 0 ? 'R' + (t.gear < -1 ? -t.gear : '') : 'N';
+
   function renderGauges() {
+    if (moveCluster) return renderCluster();
     const t = tele || {};
     const speed = speedIn(shown.speed);
     const limit = speedIn(t.speed_limit_kmh);
@@ -603,10 +674,32 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     $('d-rpmbar').style.width = 100 * clamp(shown.rpm / RPM_MAX, 0, 1) + '%';
   }
 
+  function renderLamps(t) {
+    const lamp = (id, on, color) => { $(id).style.color = on ? 'var(--' + color + ')' : ''; };
+    // An older plugin does not send when the indicators blink.
+    lamp('t-left', 'blink_l' in t ? t.blink_l : t.blinker_l || t.hazard, 'green');
+    lamp('t-right', 'blink_r' in t ? t.blink_r : t.blinker_r || t.hazard, 'green');
+    lamp('t-parkl', t.parking_lights, 'green');
+    lamp('t-low', t.low_beam, 'green');
+    lamp('t-high', t.high_beam, 'blue');
+    lamp('t-hazard', t.hazard, 'red');
+    lamp('t-beacon', t.beacon, 'amber');
+    lamp('t-park', t.parking_brake, 'red');
+    lamp('t-engine', t.engine_brake, 'amber');
+    ['t-retdown', 't-ret', 't-retup'].forEach((id) => lamp(id, t.retarder > 0, 'amber'));
+    lamp('t-cc', t.cruise_kmh > 0, 'green');
+    lamp('t-diff', t.diff_lock, 'amber');
+    text('t-ret', t.retarder || 0);
+    $('t-ret').setAttribute('aria-label', 'Retarder level ' + (t.retarder || 0) + ' of ' + (t.retarder_steps || 0));
+  }
+
   function renderDash() {
     const t = tele || {};
+    chooseCluster();
     renderGauges();
     startGlide();
+    renderLamps(t);
+    if (moveCluster) return;
     const limit = speedIn(t.speed_limit_kmh);
     const angle = (135 + 270 * arc(t.speed_limit_kmh)) * Math.PI / 180;
     $('d-mark').setAttribute('cx', 140 + 118 * Math.cos(angle));
@@ -615,7 +708,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     text('d-sign', limit);
     $('d-sign').setAttribute('aria-label', 'Speed limit ' + limit);
 
-    text('d-gear', !tele ? '--' : t.gear > 0 ? t.gear : t.gear < 0 ? 'R' + (t.gear < -1 ? -t.gear : '') : 'N');
+    text('d-gear', tele ? gearName(t) : '--');
     text('d-cruise', t.cruise_kmh > 0 ? speedIn(t.cruise_kmh) : '--');
     text('d-fuel', tele ? fuelIn(t.fuel) : '--');
     text('d-fuelcap', tele ? fuelIn(t.fuel_capacity) : '--');
@@ -623,16 +716,6 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     text('d-fuelunit', t.ats ? 'gal' : 'L');
     text('d-air', tele ? num(t.air_pressure) : '--');
 
-    const lamp = (id, on, color) => { $(id).style.color = on ? 'var(--' + color + ')' : ''; };
-    lamp('t-left', t.blinker_l || t.hazard, 'green');
-    lamp('t-right', t.blinker_r || t.hazard, 'green');
-    lamp('t-low', t.low_beam, 'green');
-    lamp('t-high', t.high_beam, 'blue');
-    lamp('t-park', t.parking_brake, 'red');
-    lamp('t-ret', t.retarder > 0, 'amber');
-    lamp('t-cc', t.cruise_kmh > 0, 'green');
-    lamp('t-diff', t.diff_lock, 'amber');
-    text('t-ret', 'RET ' + (t.retarder || 0));
     pips($('d-ret'), 'width:22px;height:10px;border-radius:3px', false);
     $('d-ret').setAttribute('aria-label', 'Retarder level ' + (t.retarder || 0) + ' of ' + (t.retarder_steps || 0));
   }

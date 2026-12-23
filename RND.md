@@ -53,8 +53,8 @@ Dari PoC di repo ini (`plugin/`), dijalankan dengan game tiruan
 
 - Keempat entry point ter-export: `scs_telemetry_init/shutdown`,
   `scs_input_init/shutdown`.
-- 25 channel telemetry terdaftar, JSON terkirim, konfigurasi truk
-  (`retarder.steps`, `fuel.capacity`) terbaca.
+- 34 channel telemetry terdaftar, JSON terkirim, konfigurasi truk (`brand_id`,
+  `retarder.steps`, `fuel.capacity`, `adblue.capacity`) dan `shifter.type` terbaca.
 - Device "ETS2 Panel" terdaftar dengan 128 tombol. Paket tombol dari UDP sampai
   ke game sebagai event tekan/lepas. Paket tidak valid dibuang.
 
@@ -152,10 +152,34 @@ sengaja tidak dipasang di panel.
   menjawab `ets2-panel <port> <nama PC>`. Port pencarian tetap 25800 walaupun
   `listen` diganti.
 - Isi panel selalu dari server, jadi app tidak perlu di-update saat panel berubah.
-- WebView lama (di bawah versi 87) menampilkan panel berdempet, karena belum kenal
-  `inset` dan `gap` pada flexbox.
+- WebView lama (di bawah versi 84) menampilkan panel berdempet, karena belum kenal
+  `gap` pada flexbox.
+- Pencarian PC gagal di emulator API 36 sejak 2026-12-23, juga dengan versi Java yang
+  sebelumnya lolos. Di API 29 dan di LAN sungguhan pencarian bekerja.
 - Tanpa secret `ANDROID_KEYSTORE`, tiap build CI memakai kunci berbeda, jadi app harus
   dihapus dulu sebelum memasang versi baru.
+
+## Klaster per merek
+
+`server/src/clusters.js` menggambar klaster dengan SVG. Tidak ada foto atau logo yang
+disalin; bentuknya mengikuti acuan ini:
+
+| Merek | Acuan | Kejelasan |
+|---|---|---|
+| Mercedes | Foto pers Daimler Truck, tampilan dua jam bundar | Jelas |
+| Iveco | Tangkapan layar S-Way di blog SCS | Jelas |
+| Scania | Tangkapan layar Smart Dash di blog SCS (ETS2 1.57) | Jelas, sisi kanan sebagian |
+| Renault | Foto pers T 2024 dan E-Tech T di blog SCS | Tata letak jelas; garis rpm menggantikan garis daya versi listrik |
+| DAF | Foto pers XF/XG 2021 | Sebagian tertutup setir |
+| MAN | Foto pers TGX 2020 | Sebagian tertutup setir |
+| Volvo | Foto pers FH 2020 dan FH6 di blog SCS | Kabur; bagian kanan perkiraan |
+
+- Acuannya gambar diam. Gerak jarum mengikuti telemetry, tapi jarum yang menyapu
+  skala saat listrik dinyalakan adalah perkiraan, belum dibandingkan dengan video.
+- Game hanya mengirim satu tekanan angin, jadi sirkuit 1 dan 2 menampilkan nilai sama.
+- Sein memakai `truck.light.lblinker`/`rblinker` (lampu sedang menyala), bukan
+  `truck.lblinker` (sein aktif), supaya kedipnya seirama dengan game.
+- Tanpa `?.`, `??`, dan `inset`: WebView bawaan Android 10 (versi 74) tidak mengenalnya.
 
 ## Protokol WebSocket
 
