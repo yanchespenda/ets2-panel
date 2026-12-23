@@ -73,7 +73,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
 #v-dash.brand .mode{border-color:transparent}
 #v-dash.brand #cluster{display:block;opacity:0;transition:opacity .25s}
 #v-dash.brand.power #cluster{opacity:1;transition:opacity .7s}
-#d-dark{display:none;position:absolute;left:0;right:0;top:200px;text-align:center;font-size:14px;color:#5B6878}
+#d-dark{display:none;position:absolute;left:0;right:0;top:200px;text-align:center;white-space:pre-line;line-height:1.7;font-size:14px;color:#5B6878}
 #v-dash.brand:not(.power) #d-dark{display:block}
 .dash{flex:1;display:grid;grid-template-columns:200px minmax(0,1fr) 200px;gap:16px;align-items:center}
 .col{display:flex;flex-direction:column;gap:14px}
@@ -558,11 +558,14 @@ h1{margin:0;font-family:var(--display);font-weight:600}
 
   const isOn = (b) => !!(tele && b.state && Number(tele[b.state]) !== 0);
 
+  /** For example "Scania S"; empty with an older plugin. */
+  const truckName = () => [tele.brand_name, tele.model_name].filter(Boolean).join(' ');
+
   function renderStatus() {
     const s = !online() ? ['Offline', 'Server lost, reconnecting...', 'red']
       : !tele ? ['No game', 'Game not connected', 'amber']
       : tele.paused ? ['Paused', 'Game paused', 'amber']
-      : ['Live', 'Game connected', 'green'];
+      : ['Live', 'Game connected' + (truckName() && ' · ' + truckName()), 'green'];
     all('.live').forEach((el) => {
       put(el.lastElementChild, el.dataset.long ? s[1] : s[0]);
       el.firstElementChild.style.background = 'var(--' + s[2] + ')';
@@ -590,7 +593,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
   // The needle and RPM glide to the newest telemetry on every frame the screen
   // draws, instead of jumping each time some arrives.
   const GLIDE_MS = 80;
-  const shown = { speed: 0, rpm: 0 };
+  const shown = { speed: 0, rpm: 0, power: 0 };
   let frame = 0, frameAt = 0;
   function glide(now) {
     frame = 0;
@@ -598,7 +601,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     const step = 1 - Math.exp(-Math.max(now - frameAt, 0) / GLIDE_MS);
     frameAt = now;
     let moving = now < sweepAt + SWEEP_MS;
-    [['speed', Math.abs(tele.speed_kmh), 0.05], ['rpm', tele.rpm, 1]].forEach(([key, target, close]) => {
+    [['speed', Math.abs(tele.speed_kmh), 0.05], ['rpm', tele.rpm, 1], ['power', powerOf(tele), 0.005]].forEach(([key, target, close]) => {
       const left = target - shown[key];
       if (Math.abs(left) > close) moving = true;
       shown[key] = Math.abs(left) > close ? shown[key] + left * step : target;
@@ -608,11 +611,12 @@ h1{margin:0;font-family:var(--display);font-weight:600}
   }
   function startGlide() {
     if (!tele) {
-      shown.speed = shown.rpm = 0;
+      shown.speed = shown.rpm = shown.power = 0;
     } else if (!isOpen('dash')) {
       // So that the speedometer opens at the current speed.
       shown.speed = Math.abs(tele.speed_kmh);
       shown.rpm = tele.rpm;
+      shown.power = powerOf(tele);
       return;
     }
     if (frame) return;
@@ -620,18 +624,19 @@ h1{margin:0;font-family:var(--display);font-weight:600}
     frame = requestAnimationFrame(glide);
   }
 
-  // The cluster of the truck's brand. ATS has other trucks and shows miles, so
+  // The cluster of the truck's brand and series. ATS has other trucks and shows miles, so
   // that keeps the general design, as does any brand without a cluster.
-  let brand = '', moveCluster = null;
+  let truck = '', moveCluster = null;
   // Switching on the electricity runs the needles over the whole scale once.
   const SWEEP_MS = 1500;
   let powered = null, sweepAt = -SWEEP_MS;
   function chooseCluster() {
     if (!tele) return; // keep the last one while the game is away
-    const wanted = tele.ats ? '' : tele.brand || '';
-    if (wanted !== brand) {
-      brand = wanted;
-      moveCluster = window.createCluster(brand, $('cluster'));
+    const model = (tele.model || '').replace('vehicle.', '');
+    const wanted = tele.ats ? '' : tele.brand + ' ' + model;
+    if (wanted !== truck) {
+      truck = wanted;
+      moveCluster = tele.ats ? null : window.createCluster(tele.brand, model, $('cluster'));
       $('v-dash').classList.toggle('brand', !!moveCluster);
     }
     if (tele.electric_on && powered === false && !matchMedia('(prefers-reduced-motion:reduce)').matches) sweepAt = performance.now();
@@ -640,7 +645,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
   function renderCluster() {
     const t = tele;
     $('v-dash').classList.toggle('power', !!(t && t.electric_on));
-    text('d-dark', !t ? 'Game not connected' : t.electric_on ? '' : "The truck's electricity is off");
+    text('d-dark', !t ? 'Game not connected' : t.electric_on ? '' : "The truck's electricity is off" + (t.model ? '\n' + truckName() + ' (' + t.model.replace('vehicle.', '') + ')' : ''));
     if (!t || !t.electric_on) return;
     const part = clamp((performance.now() - sweepAt) / SWEEP_MS, 0, 1);
     const sweep = Math.sin(part * Math.PI);
@@ -649,6 +654,7 @@ h1{margin:0;font-family:var(--display);font-weight:600}
       speed: shown.speed,
       needle: Math.max(shown.speed, sweep * 120),
       rpm: Math.max(shown.rpm, sweep * 3000),
+      power: part < 1 ? sweep : shown.power,
       limit: speedIn(t.speed_limit_kmh),
       cruise: speedIn(t.cruise_kmh),
       gear: gearName(t),
@@ -662,6 +668,13 @@ h1{margin:0;font-family:var(--display);font-weight:600}
       bar: t.air_pressure * 0.0689476,
       clock: String(Math.floor(time / 60)).padStart(2, '0') + ':' + String(time % 60).padStart(2, '0')
     });
+  }
+  // Of an electric truck: 1 is full power, -1 is charging as hard as it can. An
+  // estimate from the pedals, as the game does not send it.
+  function powerOf(t) {
+    if (t.throttle > 0.02) return Math.min(t.throttle, 1);
+    if (Math.abs(t.speed_kmh) < 3) return 0;
+    return -clamp(Math.max(t.brake || 0, t.retarder_steps ? t.retarder / t.retarder_steps : 0, t.engine_brake ? 0.5 : 0), 0, 1);
   }
   const gearName = (t) => t.gear > 0 ? String(t.gear) : t.gear < 0 ? 'R' + (t.gear < -1 ? -t.gear : '') : 'N';
 

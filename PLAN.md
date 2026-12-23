@@ -192,6 +192,10 @@ Backend `direct` (uji ini dulu):
 - [ ] Speedometer bergerak halus di HP
 - [ ] Klaster berganti sesuai merek truk: Scania, Volvo, DAF, MAN, Mercedes, Renault,
       Iveco (`brand_id` di game belum dilihat langsung, namanya masih asumsi)
+- [ ] Nama dan id seri tampil benar (matikan listrik truk untuk melihat id-nya)
+- [ ] Truk listrik (`scania.s_2024e`, `daf.xf_electric`, `renault.etech_t`) memakai
+      klasternya sendiri; persen baterai, kWh/100km, dan arah CHARGE/POWER cocok
+      dengan dasbor di game
 - [ ] Lampu di speedometer bisa ditekan, dan sein berkedip seirama dengan game
 - [ ] Profil lama tetap mendukungnya (SDK menyebut `controls.sii` yang baru)
 - [ ] Baris `pedals device ready` dan `trailer brake device ready` muncul

@@ -53,7 +53,7 @@ Dari PoC di repo ini (`plugin/`), dijalankan dengan game tiruan
 
 - Keempat entry point ter-export: `scs_telemetry_init/shutdown`,
   `scs_input_init/shutdown`.
-- 34 channel telemetry terdaftar, JSON terkirim, konfigurasi truk (`brand_id`,
+- 36 channel telemetry terdaftar, JSON terkirim, konfigurasi truk (`brand_id`,
   `retarder.steps`, `fuel.capacity`, `adblue.capacity`) dan `shifter.type` terbaca.
 - Device "ETS2 Panel" terdaftar dengan 128 tombol. Paket tombol dari UDP sampai
   ke game sebagai event tekan/lepas. Paket tidak valid dibuang.
@@ -173,7 +173,21 @@ disalin; bentuknya mengikuti acuan ini:
 | DAF | Foto pers XF/XG 2021 | Sebagian tertutup setir |
 | MAN | Foto pers TGX 2020 | Sebagian tertutup setir |
 | Volvo | Foto pers FH 2020 dan FH6 di blog SCS | Kabur; bagian kanan perkiraan |
+| Scania S BEV | Tangkapan layar di blog SCS (2024-07) | Jelas |
+| DAF XF Electric | Tangkapan layar di blog SCS (2025-10) | Jelas |
+| Renault E-Tech T | Tangkapan layar di blog SCS (2024-05) | Jelas |
 
+- Seri dibaca dari atribut `id` dan `name` pada konfigurasi `truck`. Nama folder truk
+  di game (`scania.s_2016`, `daf.2021`, ...) diambil dari infobox wiki Truck Simulator
+  dan repo mod `ets2-titan-powertrain`; awalan `vehicle.` masih asumsi, dan panel
+  menerima id dengan atau tanpa awalan itu.
+- Hanya tiga truk listrik yang punya klaster sendiri. `daf.2021` dan `daf.xd` memakai
+  layar yang sama di game, begitu juga `volvo.fh_2021` dan `volvo.fh_2024` (tampilan
+  peta dan jam bundar adalah pilihan layar, bukan beda seri). SDK tidak memberi tahu
+  dasbor mana yang dipasang.
+- SDK tidak mengirim daya motor. Skala CHARGE/POWER diperkirakan dari
+  `truck.effective.throttle`, `truck.effective.brake`, retarder, dan engine brake.
+  Baterai dianggap memakai channel bahan bakar (kWh sebagai ganti liter).
 - Acuannya gambar diam. Gerak jarum mengikuti telemetry, tapi jarum yang menyapu
   skala saat listrik dinyalakan adalah perkiraan, belum dibandingkan dengan video.
 - Game hanya mengirim satu tekanan angin, jadi sirkuit 1 dan 2 menampilkan nilai sama.

@@ -1,5 +1,5 @@
 // The digital instrument cluster of each truck brand, drawn after photos of the
-// real screens. Every brand has a drawing (SVG, 844x344) and a function that
+// real screens. The electric series have their own. Every cluster has a drawing (SVG, 844x344) and a function that
 // moves it. In here angles are degrees clockwise from the top.
 //
 // No `?.` or `??`: the WebView of an old phone may not know them.
@@ -39,6 +39,10 @@
   const BRAKE = 'M4 8a4 4 0 108 0a4 4 0 10-8 0M2.5 3a7.5 7.5 0 000 10M13.5 3a7.5 7.5 0 010 10';
   const CLOCK = 'M2 8a6 6 0 1012 0a6 6 0 10-12 0M8 4.500V8l2.5 1.5';
   const icon = (shape, x, y, size, color) => '<g transform="translate(' + x + ' ' + y + ') scale(' + size / 16 + ')">' + path(shape, color, 1.4, 'stroke-linecap="round" stroke-linejoin="round"') + '</g>';
+
+  // The wide slanted letters of DAF.
+  const wide = (x, y, size, content, anchor, more) => '<g transform="translate(' + x + ' ' + y + ') skewX(-12) scale(1.3 1)">' + label(0, 0, size, content, 'text-anchor="' + anchor + '" ' + BOLD + ' ' + (more || '')) + '</g>';
+  const BATTERY = 'M1.5 5h13v8h-13zM4 5V3M12 5V3M4 9h3M9.5 9h3M11 7.500v3';
 
   // Moving. Each remembers what it last set, as most of it does not change.
   function parts(svg) {
@@ -168,7 +172,6 @@
   const daf = (function () {
     const LEFT = 'M392 292H190C120 292 84 262 66 206L48 126', RIGHT = 'M452 292H654C724 292 760 262 778 206L796 126';
     const IN_L = 'M392 262H200C146 262 118 240 102 198L82 126', IN_R = 'M452 262H644C698 262 726 240 742 198L762 126';
-    const wide = (x, y, size, content, anchor, more) => '<g transform="translate(' + x + ' ' + y + ') skewX(-12) scale(1.3 1)">' + label(0, 0, size, content, 'text-anchor="' + anchor + '" ' + BOLD + ' ' + (more || '')) + '</g>';
     return {
       svg: '<defs>' + gradient('da-l', [[0, '#1C7FE0'], [1, '#0B3F86']]) + gradient('da-r', [[0, '#0B3F86'], [1, '#1C7FE0']]) + gradient('da-t', [[0, '#1D8CFF', 0.15], [1, '#3BA2FF']]) + gradient('da-u', [[0, '#3BA2FF'], [1, '#1D8CFF', 0.15]]) +
         '</defs>' +
@@ -305,10 +308,12 @@
 
   // ------------------------------------------------------------------ Renault
   // A landscape at dusk, the speed on a plate at the top, the engine on a line.
-  const renault = (function () {
+  // On the electric one that line goes from charging to full power.
+  const renaultWith = (electric) => {
     const rpmX = (r) => 262 + clamp(r, 0, 2500) * 0.128;
+    const powerX = (part) => 422 + clamp(part, -1, 1) * 160;
     const box = (x, y, w, h) => '<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="3" fill="#0B0F16" opacity=".85"/>';
-    const row = (i, shape, title, name) => box(36, 92 + i * 52, 172, 46) + icon(shape, 46, 106 + i * 52, 19, '#D5DBE2') + label(76, 111 + i * 52, 12, title, DIM) + live(name, 76, 130 + i * 52, 17, BOLD);
+    const row = (i, shape, title, name) => box(36, 92 + i * 52, 172, 46) + icon(shape, 46, 106 + i * 52, 19, '#D5DBE2') + label(76, 111 + i * 52, 12, title, DIM) + live(name, 76, 130 + i * 52, electric ? 14 : 17, BOLD);
     return {
       svg: '<defs>' + gradient('re-sky', [[0, '#04060C'], [0.8, '#1B2438'], [1, '#4A2230']], DOWN) + gradient('re-plate', [[0, '#1B1E24'], [1, '#6B7077']], DOWN) + gradient('re-bar', [[0, '#101A8A'], [1, '#3448FF']], 'gradientUnits="userSpaceOnUse" x1="262" y1="0" x2="582" y2="0"') + '</defs>' +
         '<rect width="844" height="168" fill="url(#re-sky)"/>' +
@@ -323,19 +328,111 @@
         box(640, 92, 168, 98) + icon(BRAKE, 652, 102, 19, '#D5DBE2') + live('bar', 796, 118, 16, END + ' ' + BOLD) +
         [1, 2].map((n) => label(654, 126 + n * 24, 13, n) + path('M672 ' + (122 + n * 24) + 'h124', '#2A313B', 7) + meter('air' + n, 'M672 ' + (122 + n * 24) + 'h124', '#F2F5F8', 7) + path('M700 ' + (117 + n * 24) + 'v10', '#E0322B', 2)).join('') +
         '<path d="M258 272V262H586V272M258 294V304H586V294" fill="none" stroke="#C9D0D8" stroke-width="1.5"/>' +
-        meter('rpm', 'M' + rpmX(0) + ' 283H' + rpmX(2500), 'url(#re-bar)', 20) + path('M' + rpmX(900) + ' 299H' + rpmX(1400), '#35C76B', 4) + path('M' + rpmX(2100) + ' 299H' + rpmX(2500), '#E0322B', 4) +
-        path('M0 270v26', '#fff', 5, 'data-r="tip"') + list(0, 25, 5).map((r) => label(rpmX(r * 100), 320, 13, r, MID)).join('') +
+        (electric
+          ? area('', '#2638F0', 'data-r="power"') + path('M422 262v10M422 294v10', '#C9D0D8', 1.5) + label(262, 320, 12, 'CHARGE') + label(582, 320, 12, 'POWER', END)
+          : meter('rpm', 'M' + rpmX(0) + ' 283H' + rpmX(2500), 'url(#re-bar)', 20) + path('M' + rpmX(900) + ' 299H' + rpmX(1400), '#35C76B', 4) + path('M' + rpmX(2100) + ' 299H' + rpmX(2500), '#E0322B', 4) +
+            list(0, 25, 5).map((r) => label(rpmX(r * 100), 320, 13, r, MID)).join('')) +
+        path('M0 270v26', '#fff', 5, 'data-r="tip"') +
         live('mode', 412, 255, 24, END + ' ' + BOLD) + live('gear', 420, 255, 28, BOLD) +
         path('M0 332H226L240 324M844 332H618L604 324', '#C2323C', 2) +
-        icon(PUMP, 212, 262, 22, '#28D7E5') + live('fuel', 223, 304, 16, MID + ' fill="#28D7E5" ' + BOLD) + icon(DROP, 612, 262, 22, '#28D7E5') + live('adblue', 623, 304, 16, MID + ' fill="#28D7E5" ' + BOLD),
+        icon(electric ? BATTERY : PUMP, 212, 262, 22, '#28D7E5') + live('fuel', 223, 304, 16, MID + ' fill="#28D7E5" ' + BOLD) + icon(electric ? PUMP : DROP, 612, 262, 22, '#28D7E5') + live('adblue', electric ? 634 : 623, 304, 16, MID + ' fill="#28D7E5" ' + BOLD),
       draw: (p, v) => {
         common(p, v);
-        p.fill('rpm', v.rpm / 2500); p.set('tip', 'transform', 'translate(' + rpmX(v.rpm).toFixed(1) + ' 0)');
+        const tip = electric ? powerX(v.power) : rpmX(v.rpm);
+        p.set('tip', 'transform', 'translate(' + tip.toFixed(1) + ' 0)');
+        if (electric) p.set('power', 'd', 'M422 273H' + tip.toFixed(1) + 'v20H422z');
+        else p.fill('rpm', v.rpm / 2500);
         p.show('cc', v.cruise > 0); p.text('cruise', v.cruise); p.text('mode', v.auto ? 'A' : '');
         p.text('clock', v.clock); p.text('watertext', v.water + ' °C');
-        p.text('use', v.use + ' l/100km'); p.text('odo', v.odo + ' km'); p.text('range', v.range + ' km'); p.text('bar', v.bar.toFixed(1) + ' bar');
+        p.text('use', v.use + (electric ? ' kWh/100km' : ' l/100km')); p.text('odo', v.odo + ' km'); p.text('range', v.range + ' km'); p.text('bar', v.bar.toFixed(1) + ' bar');
         p.fill('air1', v.bar / 12); p.fill('air2', v.bar / 12);
-        p.text('fuel', Math.round(100 * v.fuel) + '%'); p.text('adblue', Math.round(100 * v.adblue) + '%');
+        p.text('fuel', Math.round(100 * v.fuel) + '%'); p.text('adblue', electric ? v.range + ' km' : Math.round(100 * v.adblue) + '%');
+      }
+    };
+  };
+  const renault = renaultWith(false), renaultElectric = renaultWith(true);
+
+  // ---------------------------------------------------------- Scania electric
+  // Two round scales with red needles; the right one goes from charging to power.
+  const scaniaElectric = (function () {
+    const LX = 170, RX = 674, Y = 172, R = 140;
+    const speed = (s) => s < 20 ? -126 + s * 1.05 : -105 + (Math.min(s, 130) - 20) * 2.1;
+    const power = (part) => clamp(part, -1, 1) * (part < 0 ? 70 : 122);
+    const tick = (x, deg, long, color, width) => path('M' + at(x, Y, R, deg) + 'L' + at(x, Y, R - long, deg), color, width);
+    const ring = (x) => path(arc(x, Y, R + 15, -128, 128), 'url(#se-ring)', 5) + '<circle cx="' + x + '" cy="' + Y + '" r="' + (R + 12) + '" fill="url(#se-face)"/>';
+    const needle = (name, x) => path('M' + (x - 4) + ' ' + (Y - R + 4) + 'L' + (x - 2) + ' ' + (Y - R + 38) + 'h4L' + (x + 4) + ' ' + (Y - R + 4) + 'z', '#FF2020', 3, 'data-r="' + name + '"');
+    const tab = (x) => '<rect x="' + x + '" y="136" width="42" height="74" rx="4" fill="#0D2B3C"/>';
+    const row = (y, shape, name) => icon(shape, 368, y - 16, 20, '#E6EEF0') + live(name, 474, y, 18, END + ' fill="#4CE05A" ' + BOLD);
+    return {
+      svg: '<defs>' + gradient('se-ring', [[0, '#8FA3C4'], [0.5, '#4A5566'], [1, '#1A1F27']], DOWN) + '<radialGradient id="se-face"><stop offset=".6" stop-color="#000"/><stop offset="1" stop-color="#0A0D10"/></radialGradient></defs>' +
+        ring(LX) + ring(RX) +
+        path(arc(LX, Y, R, -126, 126), '#EDF3F5', 2.5) + list(0, 130, 5).map((s) => tick(LX, speed(s), s % 20 && s % 130 ? s % 10 ? 5 : 8 : 14, '#EDF3F5', s % 20 ? 1.5 : 2.5)).join('') +
+        list(20, 120, 20).map((s) => { const c = at(LX, Y, R - 33, speed(s)); return label(c[0], Number(c[1]) + 7, 20, s, MID); }).join('') + label(LX, 76, 11, 'km/h', MID + ' ' + DIM) +
+        path(arc(RX, Y, R, -126, 126), '#7F98A8', 1.5) + list(-70, -2, 2).map((d) => tick(RX, d, 7, '#7FB4E8', 1.5)).join('') + list(2, 122, 2).map((d) => tick(RX, d, 7, d > 104 ? '#D9605A' : '#8FD9A8', 1.5)).join('') +
+        tick(RX, 0, 22, '#EDF3F5', 2.5) + tick(RX, -105, 10, '#EDF3F5', 1.5) + tick(RX, -126, 14, '#EDF3F5', 2.5) + tick(RX, 126, 14, '#EDF3F5', 2.5) +
+        path(arc(RX, Y, R - 22, -2, -62), '#AFC4D2', 1.5) + label(RX - 74, 124, 10, 'CHARGE', 'fill="#AFC4D2" transform="rotate(-48 ' + (RX - 74) + ' 124)" ' + MID) + label(RX + 74, 124, 10, 'POWER', 'fill="#AFC4D2" transform="rotate(48 ' + (RX + 74) + ' 124)" ' + MID) +
+        needle('speedneedle', LX) + needle('powerneedle', RX) +
+        live('speed', LX, 178, 54, MID + ' font-weight="500"') + label(LX, 197, 12, 'km/h', MID + ' ' + DIM) + live('odo', LX, 228, 15, MID) + live('use', LX, 250, 13, MID + ' ' + DIM) +
+        live('clock', RX, 176, 34, MID) + live('watertext', RX, 202, 18, MID) + live('bar', RX, 228, 14, MID + ' ' + DIM) +
+        path('M336 34H508', '#8E9BA3', 2) + SIGN(422, 66, 19) + label(422, 118, 15, 'Electric drive', MID + ' ' + BOLD) + path('M356 128H488', '#5B6B74', 1) +
+        row(164, BATTERY, 'battery') + row(200, PUMP, 'range') +
+        tab(322) + icon(BATTERY, 330, 162, 20, '#E6EEF0') + path('M358 206V140', '#1F3A28', 4) + meter('fuel', 'M358 206V140', '#4CE05A', 4) +
+        tab(480) + live('gear', 501, 168, 22, MID + ' ' + BOLD) + live('mode', 501, 197, 20, MID + ' ' + BOLD) +
+        '<g data-r="cc">' + label(422, 254, 12, 'SET', MID + ' fill="#4CE05A"') + live('cruise', 422, 280, 26, MID + ' fill="#4CE05A" ' + BOLD) + '</g>' +
+        path('M96 326l8 -8H236l8 8M600 326l8 -8H740l8 8', '#8E9BA3', 1.5),
+      draw: (p, v) => {
+        common(p, v);
+        p.turn('speedneedle', speed(v.needle), LX, Y); p.turn('powerneedle', power(v.power), RX, Y);
+        p.text('battery', Math.round(100 * v.fuel) + ' %'); p.text('range', v.range + ' km'); p.fill('fuel', v.fuel);
+        p.text('mode', v.auto ? 'A' : 'M'); p.show('cc', v.cruise > 0); p.text('cruise', v.cruise);
+        p.text('odo', v.odo + ' km'); p.text('use', v.use + ' kWh/100km'); p.text('clock', v.clock);
+        p.text('watertext', v.water + ' °C'); p.text('bar', v.bar.toFixed(1) + ' bar');
+      }
+    };
+  })();
+
+  // ------------------------------------------------------------- DAF electric
+  // Two scales with cut corners, each with a white needle and a blue band.
+  const dafElectric = (function () {
+    // Corners and numbers of the left scale: value, x, y. The right one is a mirror image.
+    const SPEED = [[0, 125, 292], [20, 64, 244], [40, 28, 149], [53, 28, 84], [60, 58, 54], [68, 97, 32], [80, 144, 27], [100, 202, 21], [120, 262, 21]];
+    const POWER = [[-75, 125, 292], [-25, 64, 244], [0, 34, 164], [22, 28, 84], [37, 58, 54], [50, 97, 32], [75, 176, 24], [100, 262, 21]].map((c) => [c[0], 844 - c[1], c[2]]);
+    /** The point of a value, and the corners of the scale before it. */
+    const find = (scale, value) => {
+      const i = Math.max(1, scale.findIndex((c) => c[0] >= value)), a = scale[i - 1], b = scale[i], part = (value - a[0]) / (b[0] - a[0]);
+      return { x: a[1] + (b[1] - a[1]) * part, y: a[2] + (b[2] - a[2]) * part };
+    };
+    // Towards the middle of the dial.
+    const inside = (point, right, part) => ({ x: point.x + ((right ? 674 : 170) - point.x) * part, y: point.y + (160 - point.y) * part });
+    const show = (point) => point.x.toFixed(1) + ' ' + point.y.toFixed(1);
+    const band = (scale, right, from, to) => 'M' + [from].concat(scale.map((c) => c[0]).filter((v) => v > from && v < to), to).map((v) => show(inside(find(scale, v), right, 0.06))).join('L');
+    const ticks = (scale, right, values) => values.map((v) => { const c = find(scale, v); return path('M' + show(c) + 'L' + show(inside(c, right, 0.1)), '#DCE6EE', 2); }).join('');
+    const names = (scale, right, values) => values.map((v) => { const c = inside(find(scale, v), right, 0.3); return wide(c.x, c.y + 6, 15, v, 'middle'); }).join('');
+    const outline = (scale) => 'M' + scale.map((c) => c[1] + ' ' + c[2]).join('L');
+    const needle = (name) => path('', '#fff', 3, 'data-r="' + name + '" stroke-linecap="round"');
+    const air = (n) => '<circle cx="606" cy="' + (214 + n * 24) + '" r="8" fill="none" stroke="#B9C6D0" stroke-width="1.2"/>' + label(606, 218 + n * 24, 10, n, MID) + path('M624 ' + (214 + n * 24) + 'h84', '#12243A', 8) + meter('air' + n, 'M624 ' + (214 + n * 24) + 'h84', '#2E95FF', 8);
+    return {
+      svg: path(outline(SPEED) + 'M125 292L286 306L310 276', '#DCE6EE', 2) + path(outline(POWER) + 'M719 292L558 306L534 276', '#DCE6EE', 2) +
+        path('', '#1F5FE0', 12, 'data-r="speedband" stroke-linejoin="round"') + path('', '#1F5FE0', 12, 'data-r="powerband" stroke-linejoin="round"') +
+        ticks(SPEED, false, list(0, 120, 20)) + ticks(POWER, true, list(-75, 100, 25)) + names(SPEED, false, list(0, 120, 20)) + names(POWER, true, list(0, 100, 25)) +
+        needle('speedneedle') + needle('powerneedle') + wide(196, 320, 10, 'KM/H', 'middle', DIM) + wide(648, 320, 10, 'POWER %', 'middle', DIM) +
+        wide(200, 182, 50, '', 'middle', 'data-r="speed"') + SIGN(218, 112, 17) + '<g data-r="cc">' + wide(206, 224, 17, '', 'middle', 'data-r="cruise" fill="#4AE08A"') + '</g>' +
+        icon(PUMP, 556, 140, 20, '#DCE6EE') + wide(656, 158, 24, '', 'middle', 'data-r="range"') + icon(BATTERY, 580, 176, 20, '#DCE6EE') + wide(656, 193, 19, '', 'middle', 'data-r="battery"') + air(1) + air(2) +
+        wide(422, 40, 19, '', 'middle', 'data-r="clock"') + path('M388 110L346 232M456 110L498 232', '#C2502A', 3) +
+        path('M402 148q20 -9 40 0l5 22v52h-50v-52z', '#8E9BA3', 1.5) + path('M400 226h12M432 226h12', '#FF3030', 4) +
+        wide(422, 280, 26, '', 'middle', 'data-r="gear"') + wide(422, 300, 11, '', 'middle', DIM + ' data-r="mode"') +
+        wide(90, 338, 12, '', 'middle', 'data-r="odo"') + wide(300, 338, 12, '', 'middle', 'data-r="watertext"') + wide(730, 338, 12, '', 'middle', 'data-r="use"'),
+      draw: (p, v) => {
+        common(p, v);
+        const speed = clamp(v.needle, 0, 120), power = clamp(v.power, -1, 1) * (v.power < 0 ? 75 : 100);
+        [['speed', SPEED, false, speed], ['power', POWER, true, power]].forEach((s) => {
+          const c = find(s[1], s[3]);
+          p.set(s[0] + 'needle', 'd', 'M' + show(inside(c, s[2], 0.08)) + 'L' + show(inside(c, s[2], 0.42)));
+          p.set(s[0] + 'band', 'd', band(s[1], s[2], Math.min(0, s[3]), Math.max(0, s[3])));
+        });
+        p.show('cc', v.cruise > 0); p.text('cruise', 'SET ' + v.cruise);
+        p.text('range', v.range + ' km'); p.text('battery', Math.round(100 * v.fuel) + ' %'); p.fill('air1', v.bar / 12); p.fill('air2', v.bar / 12);
+        p.text('mode', v.auto ? 'AUTO' : 'MANUAL'); p.text('clock', v.clock); p.text('odo', v.odo + ' KM'); p.text('watertext', v.water + ' °C'); p.text('use', v.use + ' KWH/100KM');
       }
     };
   })();
@@ -377,10 +474,13 @@
   })();
 
   const BRANDS = { scania, volvo, daf, man, mercedes, renault, iveco };
+  // Series with a cluster of their own; the others have that of their brand.
+  const SERIES = { 'scania.s_2024e': scaniaElectric, 'daf.xf_electric': dafElectric, 'renault.etech_t': renaultElectric };
 
-  /** Draws the cluster of a brand into `svg`; returns what moves it, or null. */
-  window.createCluster = (brand, svg) => {
-    const cluster = Object.prototype.hasOwnProperty.call(BRANDS, brand) ? BRANDS[brand] : null;
+  /** Draws the cluster of a truck into `svg`; returns what moves it, or null. */
+  window.createCluster = (brand, model, svg) => {
+    const pick = (from, key) => Object.prototype.hasOwnProperty.call(from, key) ? from[key] : null;
+    const cluster = pick(SERIES, model) || pick(BRANDS, brand);
     svg.innerHTML = cluster ? cluster.svg : '';
     if (!cluster) return null;
     const p = parts(svg);

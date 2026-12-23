@@ -53,6 +53,10 @@ trucks. It shows the newest digital cluster of that brand, also in an older truc
 has round gauges in the game. The drawings follow photos of the real screens but are
 not exact copies. Other brands, and all trucks in ATS, get a general design.
 
+The electric trucks (Scania S BEV, DAF XF Electric and Renault E-Tech T) have a cluster
+of their own, with the battery and a scale from charging to full power. The game does
+not send the power, so the panel estimates it from the throttle, brake and retarder.
+
 The lights at the top are buttons: indicators, parking lights, low and high beam,
 hazard lights, beacon, parking brake, engine brake, retarder down and up, cruise
 control and diff lock. They need the button with the same `id` in `panel.toml`; the
@@ -248,7 +252,10 @@ Start with `ets2-panel.exe doctor` while the game is running and the panel is cl
 
 **The speedometer does not look like my truck**
 
-- Run `setup` again after updating: an older plugin does not send the brand.
+- Run `setup` again after updating: an older plugin does not send the brand or series.
+- The start screen shows the truck the game reports. Switch the truck's electricity
+  off and the speedometer shows its id too, such as `scania.s_2016`; include it when
+  you report a wrong cluster.
 
 **The panel says "No game"**
 
