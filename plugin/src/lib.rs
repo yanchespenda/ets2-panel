@@ -114,6 +114,9 @@ static CHANNELS: &[Channel] = &[
     ch(c"truck.water.temperature", SCS_VALUE_TYPE_FLOAT, "water_temp", Kind::Float, 1.0),
     ch(c"truck.oil.temperature", SCS_VALUE_TYPE_FLOAT, "oil_temp", Kind::Float, 1.0),
     ch(c"truck.odometer", SCS_VALUE_TYPE_FLOAT, "odometer_km", Kind::Float, 1.0),
+    // How hard an electric truck drives or brakes; the game does not send its power.
+    ch(c"truck.effective.throttle", SCS_VALUE_TYPE_FLOAT, "throttle", Kind::Float, 1.0),
+    ch(c"truck.effective.brake", SCS_VALUE_TYPE_FLOAT, "brake", Kind::Float, 1.0),
     ch(c"game.time", SCS_VALUE_TYPE_U32, "game_minutes", Kind::Int, 1.0),
 ];
 
@@ -127,6 +130,12 @@ struct Telemetry {
     adblue_capacity: f32,
     /// For example "scania". Empty until the game has loaded a truck.
     brand: String,
+    /// The brand as the game shows it, for example "Scania".
+    brand_name: String,
+    /// The series, for example "vehicle.scania.s_2016".
+    model: String,
+    /// The series as the game shows it, for example "S".
+    model_name: String,
     /// The game shifts by itself.
     automatic: bool,
     socket: UdpSocket,
@@ -190,11 +199,14 @@ impl Telemetry {
         let finite = |value: f32| if value.is_finite() { value } else { 0.0 };
         let _ = write!(
             out,
-            ",\"retarder_steps\":{},\"fuel_capacity\":{:.1},\"adblue_capacity\":{:.1},\"brand\":\"{}\",\"automatic\":{}}}",
+            ",\"retarder_steps\":{},\"fuel_capacity\":{:.1},\"adblue_capacity\":{:.1},\"brand\":\"{}\",\"brand_name\":\"{}\",\"model\":\"{}\",\"model_name\":\"{}\",\"automatic\":{}}}",
             self.retarder_steps,
             finite(self.fuel_capacity),
             finite(self.adblue_capacity),
             self.brand,
+            self.brand_name,
+            self.model,
+            self.model_name,
             self.automatic
         );
         out
@@ -247,10 +259,11 @@ unsafe fn read_text(value: &scs_value_t) -> String {
         return String::new();
     }
     let bytes = unsafe { CStr::from_ptr(text) }.to_bytes();
-    bytes.iter().filter(|b| b.is_ascii_alphanumeric() || **b == b'_').map(|b| char::from(*b)).take(32).collect()
+    let safe = |b: &&u8| matches!(**b, b' '..=b'~') && !matches!(**b, b'"' | b'\\');
+    bytes.iter().filter(safe).map(|b| char::from(*b)).take(48).collect()
 }
 
-/// Reads the `truck` configuration (brand, tank sizes, retarder step count) and
+/// Reads the `truck` configuration (brand, series, tank sizes, retarder step count) and
 /// the gearbox type from `controls`.
 unsafe fn read_configuration(info: *const c_void, telemetry: &mut Telemetry) {
     if info.is_null() {
@@ -284,6 +297,9 @@ unsafe fn read_configuration(info: *const c_void, telemetry: &mut Telemetry) {
                 telemetry.adblue_capacity = unsafe { entry.value.data.value_float };
             }
             (b"brand_id", SCS_VALUE_TYPE_STRING) => telemetry.brand = unsafe { read_text(&entry.value) },
+            (b"brand", SCS_VALUE_TYPE_STRING) => telemetry.brand_name = unsafe { read_text(&entry.value) },
+            (b"id", SCS_VALUE_TYPE_STRING) => telemetry.model = unsafe { read_text(&entry.value) },
+            (b"name", SCS_VALUE_TYPE_STRING) => telemetry.model_name = unsafe { read_text(&entry.value) },
             (b"shifter.type", SCS_VALUE_TYPE_STRING) => {
                 let kind = unsafe { read_text(&entry.value) };
                 telemetry.automatic = kind == "arcade" || kind == "automatic";
@@ -361,6 +377,9 @@ pub unsafe extern "system" fn scs_telemetry_init(
             fuel_capacity: 0.0,
             adblue_capacity: 0.0,
             brand: String::new(),
+            brand_name: String::new(),
+            model: String::new(),
+            model_name: String::new(),
             automatic: false,
             socket,
             last_send: None,

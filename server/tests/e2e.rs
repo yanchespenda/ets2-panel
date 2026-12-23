@@ -103,6 +103,8 @@ async fn panel_and_game(backend: &str) {
     // The page chooses its instrument cluster by this.
     let telemetry = receive(&mut ws, "telemetry", |m| m["t"] == "tele").await;
     assert_eq!((&telemetry["brand"], &telemetry["automatic"]), (&"scania".into(), &true.into()));
+    // Quotes and backslashes in a name must not break the JSON.
+    assert_eq!((&telemetry["model"], &telemetry["model_name"]), (&"vehicle.scania.s_2016".into(), &"XG+  480".into()));
 
     // Every button in the default config reaches the game, and the ones with a
     // state change it in the telemetry.

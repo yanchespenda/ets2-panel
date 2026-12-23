@@ -7,7 +7,7 @@
 //!
 //! The first argument is how many seconds to run; an optional second one is
 //! when to pause (for 3 seconds). Add `ats` at the end to be American Truck
-//! Simulator, or `brand=volvo` to drive another truck than a Scania.
+//! Simulator, or `brand=renault model=etech_t` to drive another truck than a Scania S.
 
 use ets2_panel_plugin::sdk::*;
 use ets2_panel_plugin::{scs_input_init, scs_input_shutdown, scs_telemetry_init, scs_telemetry_shutdown};
@@ -166,12 +166,20 @@ fn main() {
         assert_eq!(scs_input_init(SCS_INPUT_VERSION_1_00, &input_params), SCS_RESULT_OK);
     }
 
-    let brand = std::env::args().find_map(|a| a.strip_prefix("brand=").map(str::to_owned)).unwrap_or("scania".into());
+    let option = |name: &str, default: &str| {
+        std::env::args().find_map(|a| a.strip_prefix(name).map(str::to_owned)).unwrap_or(default.into())
+    };
+    let (brand, model) = (option("brand=", "scania"), option("model=", "s_2016"));
+    let id = CString::new(format!("vehicle.{brand}.{model}")).unwrap();
+    let brand_name = CString::new(brand.to_uppercase()).unwrap();
     let brand = CString::new(brand).unwrap();
     configure(
         c"truck",
         vec![
             attribute(c"brand_id", text(&brand)),
+            attribute(c"brand", text(&brand_name)),
+            attribute(c"id", text(&id)),
+            attribute(c"name", text(c"\"XG+\" \\ 480")),
             attribute(c"retarder.steps", value(SCS_VALUE_TYPE_U32, 3.0)),
             attribute(c"fuel.capacity", value(SCS_VALUE_TYPE_FLOAT, 600.0)),
             attribute(c"adblue.capacity", value(SCS_VALUE_TYPE_FLOAT, 80.0)),
@@ -210,6 +218,8 @@ fn main() {
                 "truck.brake.air.pressure" => 118.0,
                 "truck.light.lblinker" => blink("truck.lblinker"),
                 "truck.light.rblinker" => blink("truck.rblinker"),
+                "truck.effective.throttle" => (t / 2.0).sin().max(0.0),
+                "truck.effective.brake" => (-(t / 2.0).sin()).max(0.0),
                 "truck.adblue" => 52.0,
                 "truck.fuel.range" => 1240.0,
                 "truck.fuel.consumption.average" => 0.274,
