@@ -7,7 +7,7 @@
 //!
 //! The first argument is how many seconds to run; an optional second one is
 //! when to pause (for 3 seconds). Add `ats` at the end to be American Truck
-//! Simulator.
+//! Simulator, or `brand=volvo` to drive another truck than a Scania.
 
 use ets2_panel_plugin::sdk::*;
 use ets2_panel_plugin::{scs_input_init, scs_input_shutdown, scs_telemetry_init, scs_telemetry_shutdown};
@@ -113,6 +113,21 @@ fn value(ty: scs_value_type_t, number: f64) -> scs_value_t {
     scs_value_t { type_: ty, _padding: 0, data }
 }
 
+fn attribute(name: &CStr, value: scs_value_t) -> scs_named_value_t {
+    scs_named_value_t { name: name.as_ptr(), index: u32::MAX, _padding: 0, value }
+}
+
+fn text(string: &CStr) -> scs_value_t {
+    scs_value_t { type_: SCS_VALUE_TYPE_STRING, _padding: 0, data: scs_value_data_t { value_string: string.as_ptr() } }
+}
+
+/// Passes a configuration to the plugin, ended by an entry without a name.
+fn configure(id: &CStr, mut attributes: Vec<scs_named_value_t>) {
+    attributes.push(scs_named_value_t { name: std::ptr::null(), index: 0, _padding: 0, value: value(SCS_VALUE_TYPE_U32, 0.0) });
+    let config = scs_telemetry_configuration_t { id: id.as_ptr(), attributes: attributes.as_ptr() };
+    fire(SCS_TELEMETRY_EVENT_CONFIGURATION, &config as *const _ as *const c_void);
+}
+
 /// Button name or game function -> on/off channel it toggles. The buttons are
 /// "bound" like the default `panel.toml` suggests. Retarder, wipers and cruise
 /// control are handled separately.
@@ -151,14 +166,18 @@ fn main() {
         assert_eq!(scs_input_init(SCS_INPUT_VERSION_1_00, &input_params), SCS_RESULT_OK);
     }
 
-    // Truck configuration: 3 retarder steps, 600 l tank.
-    let attributes = [
-        scs_named_value_t { name: c"retarder.steps".as_ptr(), index: u32::MAX, _padding: 0, value: value(SCS_VALUE_TYPE_U32, 3.0) },
-        scs_named_value_t { name: c"fuel.capacity".as_ptr(), index: u32::MAX, _padding: 0, value: value(SCS_VALUE_TYPE_FLOAT, 600.0) },
-        scs_named_value_t { name: std::ptr::null(), index: 0, _padding: 0, value: value(SCS_VALUE_TYPE_U32, 0.0) },
-    ];
-    let config = scs_telemetry_configuration_t { id: c"truck".as_ptr(), attributes: attributes.as_ptr() };
-    fire(SCS_TELEMETRY_EVENT_CONFIGURATION, &config as *const _ as *const c_void);
+    let brand = std::env::args().find_map(|a| a.strip_prefix("brand=").map(str::to_owned)).unwrap_or("scania".into());
+    let brand = CString::new(brand).unwrap();
+    configure(
+        c"truck",
+        vec![
+            attribute(c"brand_id", text(&brand)),
+            attribute(c"retarder.steps", value(SCS_VALUE_TYPE_U32, 3.0)),
+            attribute(c"fuel.capacity", value(SCS_VALUE_TYPE_FLOAT, 600.0)),
+            attribute(c"adblue.capacity", value(SCS_VALUE_TYPE_FLOAT, 80.0)),
+        ],
+    );
+    configure(c"controls", vec![attribute(c"shifter.type", text(c"automatic"))]);
     fire(SCS_TELEMETRY_EVENT_STARTED, std::ptr::null());
 
     let start = Instant::now();
@@ -177,6 +196,7 @@ fn main() {
             fire(if paused { SCS_TELEMETRY_EVENT_PAUSED } else { SCS_TELEMETRY_EVENT_STARTED }, std::ptr::null());
         }
         let speed = 22.0 + 6.0 * (t / 4.0).sin(); // m/s
+        let blink = |side| f64::from((on.contains(&side) || on.contains(&"truck.hazard.warning")) && t % 0.8 < 0.4);
         for sub in CHANNELS.lock().unwrap().iter() {
             let number = match sub.name.as_str() {
                 "truck.speed" => speed,
@@ -188,6 +208,15 @@ fn main() {
                 "truck.wipers" => f64::from(wipers),
                 "truck.fuel.amount" => 420.0 - t,
                 "truck.brake.air.pressure" => 118.0,
+                "truck.light.lblinker" => blink("truck.lblinker"),
+                "truck.light.rblinker" => blink("truck.rblinker"),
+                "truck.adblue" => 52.0,
+                "truck.fuel.range" => 1240.0,
+                "truck.fuel.consumption.average" => 0.274,
+                "truck.water.temperature" => 88.0,
+                "truck.oil.temperature" => 96.0,
+                "truck.odometer" => 182_450.0 + t * speed / 1000.0,
+                "game.time" => 602.0 + t / 3.0,
                 name => f64::from(on.contains(&name)),
             };
             let v = value(sub.ty, number);

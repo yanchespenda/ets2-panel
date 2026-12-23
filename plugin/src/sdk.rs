@@ -27,6 +27,7 @@ pub const SCS_VALUE_TYPE_BOOL: scs_value_type_t = 1;
 pub const SCS_VALUE_TYPE_S32: scs_value_type_t = 2;
 pub const SCS_VALUE_TYPE_U32: scs_value_type_t = 3;
 pub const SCS_VALUE_TYPE_FLOAT: scs_value_type_t = 5;
+pub const SCS_VALUE_TYPE_STRING: scs_value_type_t = 12;
 
 pub const SCS_TELEMETRY_EVENT_FRAME_END: scs_event_t = 2;
 pub const SCS_TELEMETRY_EVENT_PAUSED: scs_event_t = 3;
@@ -58,6 +59,7 @@ pub union scs_value_data_t {
     pub value_s32: i32,
     pub value_u32: u32,
     pub value_float: f32,
+    pub value_string: scs_string_t,
     pub _raw: [u64; 5],
 }
 

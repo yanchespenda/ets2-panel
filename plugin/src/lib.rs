@@ -105,6 +105,16 @@ static CHANNELS: &[Channel] = &[
     ch(c"truck.differential_lock", SCS_VALUE_TYPE_BOOL, "diff_lock", Kind::Bool, 1.0),
     ch(c"truck.lift_axle", SCS_VALUE_TYPE_BOOL, "lift_axle", Kind::Bool, 1.0),
     ch(c"truck.trailer.lift_axle", SCS_VALUE_TYPE_BOOL, "trailer_lift_axle", Kind::Bool, 1.0),
+    // Whether the indicator lights are lit at this moment, so these blink.
+    ch(c"truck.light.lblinker", SCS_VALUE_TYPE_BOOL, "blink_l", Kind::Bool, 1.0),
+    ch(c"truck.light.rblinker", SCS_VALUE_TYPE_BOOL, "blink_r", Kind::Bool, 1.0),
+    ch(c"truck.adblue", SCS_VALUE_TYPE_FLOAT, "adblue", Kind::Float, 1.0),
+    ch(c"truck.fuel.range", SCS_VALUE_TYPE_FLOAT, "range_km", Kind::Float, 1.0),
+    ch(c"truck.fuel.consumption.average", SCS_VALUE_TYPE_FLOAT, "l_per_100km", Kind::Float, 100.0),
+    ch(c"truck.water.temperature", SCS_VALUE_TYPE_FLOAT, "water_temp", Kind::Float, 1.0),
+    ch(c"truck.oil.temperature", SCS_VALUE_TYPE_FLOAT, "oil_temp", Kind::Float, 1.0),
+    ch(c"truck.odometer", SCS_VALUE_TYPE_FLOAT, "odometer_km", Kind::Float, 1.0),
+    ch(c"game.time", SCS_VALUE_TYPE_U32, "game_minutes", Kind::Int, 1.0),
 ];
 
 struct Telemetry {
@@ -114,6 +124,11 @@ struct Telemetry {
     paused: bool,
     retarder_steps: u32,
     fuel_capacity: f32,
+    adblue_capacity: f32,
+    /// For example "scania". Empty until the game has loaded a truck.
+    brand: String,
+    /// The game shifts by itself.
+    automatic: bool,
     socket: UdpSocket,
     last_send: Option<Instant>,
 }
@@ -162,7 +177,7 @@ fn log(level: i32, message: &str) {
 
 impl Telemetry {
     fn to_json(&self) -> String {
-        let mut out = String::with_capacity(640);
+        let mut out = String::with_capacity(1024);
         let _ = write!(out, "{{\"t\":\"tele\",\"ats\":{},\"paused\":{}", self.ats, self.paused);
         for (channel, &raw) in CHANNELS.iter().zip(&self.values) {
             let value = if raw.is_finite() { raw * channel.scale } else { 0.0 };
@@ -172,11 +187,15 @@ impl Telemetry {
                 Kind::Float => write!(out, ",\"{}\":{:.1}", channel.key, value),
             };
         }
-        let capacity = if self.fuel_capacity.is_finite() { self.fuel_capacity } else { 0.0 };
+        let finite = |value: f32| if value.is_finite() { value } else { 0.0 };
         let _ = write!(
             out,
-            ",\"retarder_steps\":{},\"fuel_capacity\":{:.1}}}",
-            self.retarder_steps, capacity
+            ",\"retarder_steps\":{},\"fuel_capacity\":{:.1},\"adblue_capacity\":{:.1},\"brand\":\"{}\",\"automatic\":{}}}",
+            self.retarder_steps,
+            finite(self.fuel_capacity),
+            finite(self.adblue_capacity),
+            self.brand,
+            self.automatic
         );
         out
     }
@@ -218,7 +237,21 @@ unsafe extern "system" fn on_channel(
     }
 }
 
-/// Reads the `truck` configuration (retarder step count, tank size).
+/// Text of a string attribute, without anything that would need escaping in JSON.
+///
+/// # Safety
+/// `value` must hold a string, as its `type_` says.
+unsafe fn read_text(value: &scs_value_t) -> String {
+    let text = unsafe { value.data.value_string };
+    if text.is_null() {
+        return String::new();
+    }
+    let bytes = unsafe { CStr::from_ptr(text) }.to_bytes();
+    bytes.iter().filter(|b| b.is_ascii_alphanumeric() || **b == b'_').map(|b| char::from(*b)).take(32).collect()
+}
+
+/// Reads the `truck` configuration (brand, tank sizes, retarder step count) and
+/// the gearbox type from `controls`.
 unsafe fn read_configuration(info: *const c_void, telemetry: &mut Telemetry) {
     if info.is_null() {
         return;
@@ -229,7 +262,8 @@ unsafe fn read_configuration(info: *const c_void, telemetry: &mut Telemetry) {
     if config.id.is_null() || config.attributes.is_null() {
         return;
     }
-    if unsafe { CStr::from_ptr(config.id) }.to_bytes() != b"truck" {
+    let id = unsafe { CStr::from_ptr(config.id) }.to_bytes();
+    if id != b"truck" && id != b"controls" {
         return;
     }
     let mut attribute = config.attributes;
@@ -245,6 +279,14 @@ unsafe fn read_configuration(info: *const c_void, telemetry: &mut Telemetry) {
             }
             (b"fuel.capacity", SCS_VALUE_TYPE_FLOAT) => {
                 telemetry.fuel_capacity = unsafe { entry.value.data.value_float };
+            }
+            (b"adblue.capacity", SCS_VALUE_TYPE_FLOAT) => {
+                telemetry.adblue_capacity = unsafe { entry.value.data.value_float };
+            }
+            (b"brand_id", SCS_VALUE_TYPE_STRING) => telemetry.brand = unsafe { read_text(&entry.value) },
+            (b"shifter.type", SCS_VALUE_TYPE_STRING) => {
+                let kind = unsafe { read_text(&entry.value) };
+                telemetry.automatic = kind == "arcade" || kind == "automatic";
             }
             _ => {}
         }
@@ -317,6 +359,9 @@ pub unsafe extern "system" fn scs_telemetry_init(
             paused: true,
             retarder_steps: 0,
             fuel_capacity: 0.0,
+            adblue_capacity: 0.0,
+            brand: String::new(),
+            automatic: false,
             socket,
             last_send: None,
         });
